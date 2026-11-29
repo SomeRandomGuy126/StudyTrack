@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 
 type ModalProps = {
@@ -53,26 +53,43 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
 type ConfirmDialogProps = {
   open: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   title: string;
   message: string;
   confirmLabel?: string;
 };
 
 export function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirm' }: ConfirmDialogProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (open) setError('');
+    else setConfirming(false);
+  }, [open]);
+
+  const confirm = async () => {
+    if (confirming) return;
+    setConfirming(true);
+    setError('');
+    try {
+      await onConfirm();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The action could not be completed. Please try again.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   return (
-    <Modal open={open} onClose={onClose} title={title} size="sm">
+    <Modal open={open} onClose={confirming ? () => {} : onClose} title={title} size="sm">
       <p className="text-secondary text-sm mb-6">{message}</p>
+      {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-500 mb-4">{error}</p>}
       <div className="flex gap-3 justify-end">
-        <button onClick={onClose} className="btn btn-secondary">Cancel</button>
-        <button
-          onClick={() => {
-            onConfirm();
-            onClose();
-          }}
-          className="btn btn-danger"
-        >
-          {confirmLabel}
+        <button onClick={onClose} disabled={confirming} className="btn btn-secondary disabled:opacity-50">Cancel</button>
+        <button onClick={confirm} disabled={confirming} className="btn btn-danger disabled:opacity-50">
+          {confirming ? 'Please wait…' : confirmLabel}
         </button>
       </div>
     </Modal>
