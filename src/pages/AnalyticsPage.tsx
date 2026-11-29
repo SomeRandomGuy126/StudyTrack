@@ -11,17 +11,28 @@ import {
 export function AnalyticsPage() {
   const data = useUserData();
   const { profile } = useAuth();
-  const timerSessions = data.studySessions.filter((session) => session.tracking_method === 'timer');
+  // Older timer records may predate tracking_method. Their timer-generated
+  // descriptions let analytics continue recognising them without counting manual logs.
+  const timerSessions = data.studySessions.filter((session) =>
+    session.tracking_method === 'timer' ||
+    session.description === 'Stopwatch session' ||
+    (session.description ?? '').startsWith('Countdown target:')
+  );
+  const asLocalDate = (value: string | Date) => {
+    if (value instanceof Date) return value;
+    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+    return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(value);
+  };
 
   const stats = useMemo(() => {
     const totalMinutes = timerSessions.reduce((sum, s) => sum + s.duration_minutes, 0);
     const todayMinutes = timerSessions.filter((s) => isToday(s.studied_date)).reduce((sum, s) => sum + s.duration_minutes, 0);
     const yearStart = new Date(new Date().getFullYear(), 0, 1);
-    const yearMinutes = timerSessions.filter((s) => new Date(s.studied_date) >= yearStart).reduce((sum, s) => sum + s.duration_minutes, 0);
+    const yearMinutes = timerSessions.filter((s) => asLocalDate(s.studied_date) >= yearStart).reduce((sum, s) => sum + s.duration_minutes, 0);
     const weekMinutes = timerSessions.filter((s) => isThisWeek(s.studied_date)).reduce((sum, s) => sum + s.duration_minutes, 0);
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthMinutes = timerSessions.filter((s) => new Date(s.studied_date) >= monthStart).reduce((sum, s) => sum + s.duration_minutes, 0);
+    const monthMinutes = timerSessions.filter((s) => asLocalDate(s.studied_date) >= monthStart).reduce((sum, s) => sum + s.duration_minutes, 0);
     const completedRevisions = data.revisions.filter((r) => r.status === 'completed').length;
     const overdueCount = data.revisions.filter((r) => r.status === 'due' && new Date(r.next_due_date) < new Date()).length;
     const topicsStudied = new Set(timerSessions.filter((s) => s.topic_id).map((s) => s.topic_id)).size;
@@ -34,7 +45,7 @@ export function AnalyticsPage() {
       d.setHours(0, 0, 0, 0);
       const dayMinutes = timerSessions
         .filter((s) => {
-          const sd = new Date(s.studied_date);
+          const sd = asLocalDate(s.studied_date);
           return sd.toDateString() === d.toDateString();
         })
         .reduce((sum, s) => sum + s.duration_minutes, 0);
@@ -71,7 +82,7 @@ export function AnalyticsPage() {
       const nextMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
       const minutes = timerSessions
         .filter((s) => {
-          const sd = new Date(s.studied_date);
+          const sd = asLocalDate(s.studied_date);
           return sd >= d && sd < nextMonth;
         })
         .reduce((sum, s) => sum + s.duration_minutes, 0);
