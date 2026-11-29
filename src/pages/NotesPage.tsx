@@ -98,10 +98,10 @@ export function NotesPage() {
   };
 
   return (
-    <div className="p-4 lg:p-6 max-w-7xl mx-auto">
+    <div className="notes-page p-4 lg:p-6 max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-primary">Notes</h1>
+          <p className="text-xs uppercase tracking-widest text-tertiary font-semibold mb-1">Your library</p><h1 className="text-2xl font-bold text-primary">Notes</h1>
           <p className="text-secondary text-sm mt-1">Create and organise notes by subject and topic</p>
         </div>
         <div className="flex gap-2">
@@ -125,7 +125,7 @@ export function NotesPage() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+      <div className="notes-toolbar flex flex-col sm:flex-row gap-3 mb-5">
         <div className="flex-1 relative">
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-tertiary" />
           <input className="input pl-10" placeholder="Search notes..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -148,7 +148,7 @@ export function NotesPage() {
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((note) => (
-            <div key={note.id} role="button" tabIndex={0} onClick={() => { setEditing(note); setShowModal(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setEditing(note); setShowModal(true); } }} className="card p-4 group hover:shadow-md transition-shadow flex flex-col cursor-pointer" style={{ borderLeftColor: note.subject?.color, borderLeftWidth: note.subject ? 3 : 1 }}>
+            <div key={note.id} role="button" tabIndex={0} onClick={() => { setEditing(note); setShowModal(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setEditing(note); setShowModal(true); } }} className="note-card card group flex flex-col cursor-pointer" style={{ borderLeftColor: note.subject?.color, borderLeftWidth: note.subject ? 3 : 1 }}>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2 min-w-0">
                   {note.pinned && <Pin size={14} className="text-brand-500 shrink-0" />}
