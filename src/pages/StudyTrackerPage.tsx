@@ -456,16 +456,37 @@ function StudySessionModal({ session, subjects, topics, userId, onClose, onSaved
       session_type: sessionType,
     };
 
-    const saveResult = session
+    let saveResult = session
       ? await supabase.from('study_sessions').update(payload).eq('id', session.id)
       : await supabase.from('study_sessions').insert({ ...payload, user_id: userId });
 
+    const isMissingSessionType = (error: { code?: string; message: string } | null) => Boolean(
+      error &&
+      (error.code === '42703' || error.code === 'PGRST204') &&
+      error.message.toLowerCase().includes('session_type')
+    );
+
+    // Match the timer's compatibility behaviour: older databases can still save
+    // the rest of a session even if they do not yet have the category column.
+    if (isMissingSessionType(saveResult.error)) {
+      const legacyPayload = {
+        subject_id: subjectId,
+        topic_id: topicId || null,
+        title,
+        description: description || null,
+        personal_notes: personalNotes || null,
+        studied_date: studiedDate,
+        duration_minutes: duration,
+        confidence,
+      };
+      saveResult = session
+        ? await supabase.from('study_sessions').update(legacyPayload).eq('id', session.id)
+        : await supabase.from('study_sessions').insert({ ...legacyPayload, user_id: userId });
+    }
+
     if (saveResult.error) {
       console.error('Failed to save study session:', saveResult.error);
-      const missingTypeColumn = saveResult.error.message.toLowerCase().includes('session_type');
-      setSaveError(missingTypeColumn
-        ? 'The connected database is missing the session-category update. Deploy the latest StudyTrack database migrations to the same Supabase project as this app.'
-        : `Could not save this session: ${saveResult.error.message}`);
+      setSaveError(`Could not save this session: ${saveResult.error.message}`);
       setSaving(false);
       return;
     }
