@@ -31,7 +31,7 @@ export function FlashcardsPage() {
   const filtered = useMemo(() => {
     return data.flashcards.filter((card) => {
       if (selectedDeckId === null) return false;
-      if (isUnsortedView ? card.deck_id !== null : card.deck_id !== selectedDeckId) return false;
+      if (isUnsortedView ? !!card.deck_id : card.deck_id !== selectedDeckId) return false;
       if (filterSubject !== 'all' && card.subject_id !== filterSubject) return false;
       if (search && !card.front.toLowerCase().includes(search.toLowerCase()) && !card.back.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
