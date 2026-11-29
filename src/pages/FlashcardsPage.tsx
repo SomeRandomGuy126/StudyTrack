@@ -19,6 +19,7 @@ export function FlashcardsPage() {
   const [editing, setEditing] = useState<Flashcard | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteDeckId, setDeleteDeckId] = useState<string | null>(null);
+  const [deleteUnsortedOpen, setDeleteUnsortedOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [filterSubject, setFilterSubject] = useState('all');
   const [studyMode, setStudyMode] = useState(false);
@@ -51,6 +52,20 @@ export function FlashcardsPage() {
       return;
     }
     setDeleteDeckId(null);
+    setSelectedDeckId(null);
+    setSearch('');
+    setFilterSubject('all');
+    await data.refresh();
+  };
+
+  const handleDeleteUnsorted = async () => {
+    const { error } = await supabase.from('flashcards').delete().is('deck_id', null);
+    if (error) {
+      console.error('Could not delete unsorted flashcards:', error);
+      setDeleteUnsortedOpen(false);
+      return;
+    }
+    setDeleteUnsortedOpen(false);
     setSelectedDeckId(null);
     setSearch('');
     setFilterSubject('all');
@@ -147,7 +162,29 @@ export function FlashcardsPage() {
               })}
               {unsortedCount > 0 && (
                 <button type="button" onClick={() => setSelectedDeckId('__unsorted__')} className="card p-5 text-left hover:shadow-md transition-shadow">
-                  <div className="flex items-start justify-between gap-3"><div className="w-11 h-11 rounded-xl surface-tertiary flex items-center justify-center text-secondary"><Layers size={22} /></div><span className="badge">{unsortedCount} cards</span></div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="w-11 h-11 rounded-xl surface-tertiary flex items-center justify-center text-secondary"><Layers size={22} /></div>
+                    <div className="flex items-center gap-2">
+                      <span className="badge">{unsortedCount} cards</span>
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Delete all unsorted flashcards"
+                        title="Delete all unsorted cards"
+                        onClick={(event) => { event.stopPropagation(); setDeleteUnsortedOpen(true); }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setDeleteUnsortedOpen(true);
+                          }
+                        }}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-red-500 hover:bg-red-500/10 cursor-pointer"
+                      >
+                        <Trash2 size={16} />
+                      </span>
+                    </div>
+                  </div>
                   <h2 className="font-semibold text-primary mt-4">Unsorted cards</h2>
                   <p className="text-xs text-tertiary mt-1">Cards not assigned to a deck yet</p>
                   <div className="flex justify-between items-center mt-4 text-sm text-brand-500"><span>Organise cards</span><ChevronRight size={16} /></div>
@@ -210,6 +247,7 @@ export function FlashcardsPage() {
       {studyMode && studyCards.length > 0 && <StudyMode cards={studyCards} onClose={() => setStudyMode(false)} onComplete={() => { data.refresh(); }} />}
 
       <ConfirmDialog open={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={handleDelete} title="Delete flashcard" message="Are you sure you want to delete this flashcard?" confirmLabel="Delete" />
+      <ConfirmDialog open={deleteUnsortedOpen} onClose={() => setDeleteUnsortedOpen(false)} onConfirm={handleDeleteUnsorted} title="Delete all unsorted flashcards" message={`Permanently delete all ${unsortedCount} unsorted flashcards? This cannot be undone.`} confirmLabel="Delete all cards" />
       <ConfirmDialog open={!!deleteDeckId} onClose={() => setDeleteDeckId(null)} onConfirm={handleDeleteDeck} title="Delete flashcard deck" message="Delete this deck? Its flashcards will be kept and moved to Unsorted cards." confirmLabel="Delete deck" />
     </div>
   );
