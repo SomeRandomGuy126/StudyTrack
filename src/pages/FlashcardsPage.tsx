@@ -46,27 +46,29 @@ export function FlashcardsPage() {
 
   const handleDeleteDeck = async () => {
     if (!deleteDeckId) return;
-    setDeleteDeckError('');
+    if (!user) throw new Error('Your session has expired. Please sign in again.');
+
+    const { data: deletedDeck, error } = await supabase
+      .from('flashcard_decks')
+      .delete()
+      .eq('id', deleteDeckId)
+      .eq('user_id', user.id)
+      .select('id')
+      .maybeSingle();
+
+    if (error) throw new Error(`Could not delete this deck: ${error.message}`);
+    if (!deletedDeck) {
+      throw new Error('No deck was deleted. Check that you are signed into the account that created this deck, then try again.');
+    }
+
+    setDeleteDeckId(null);
+    setSelectedDeckId(null);
+    setSearch('');
+    setFilterSubject('all');
     try {
-      const { data: deletedDeck, error } = await supabase
-        .from('flashcard_decks')
-        .delete()
-        .eq('id', deleteDeckId)
-        .select('id')
-        .maybeSingle();
-      if (error) throw error;
-      if (!deletedDeck) {
-        throw new Error('The deck was not deleted. It may belong to a different account, or your session may need refreshing. Please sign out and back in, then try again.');
-      }
-      setDeleteDeckId(null);
-      setSelectedDeckId(null);
-      setSearch('');
-      setFilterSubject('all');
       await data.refresh();
-    } catch (err) {
-      console.error('Could not delete flashcard deck:', err);
-      setDeleteDeckError(err instanceof Error ? err.message : 'Could not delete this deck. Please try again.');
-      setDeleteDeckId(null);
+    } catch (refreshError) {
+      console.error('Deck was deleted, but the flashcard list could not refresh:', refreshError);
     }
   };
 
@@ -153,7 +155,7 @@ export function FlashcardsPage() {
                           tabIndex={0}
                           aria-label={`Delete ${deck.name} deck`}
                           title="Delete deck"
-                          onClick={(event) => { event.stopPropagation(); setDeleteDeckError(''); setDeleteDeckId(deck.id); }}
+                          onClick={(event) => { event.stopPropagation(); setDeleteDeckError(''); setDeleteDeckError(''); setDeleteDeckId(deck.id); }}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
