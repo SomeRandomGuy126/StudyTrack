@@ -160,116 +160,92 @@ export function SubjectsPage() {
             icon={<BookOpen size={48} />}
             title="No subjects yet"
             description="Create your first subject to start organising your studies."
-            action={
-              <button onClick={() => setShowSubjectModal(true)} className="btn btn-primary">
-                <Plus size={16} /> Create subject
-              </button>
-            }
+            action={<button onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }} className="btn btn-primary"><Plus size={16} /> Create subject</button>}
           />
         </div>
+      ) : selectedSubject ? (
+        <section className="space-y-5">
+          <button type="button" onClick={() => setSelectedSubject(null)} className="btn btn-ghost !px-0 text-sm">
+            <ChevronRight size={16} className="rotate-180" /> Back to subjects
+          </button>
+          <div className="card p-5 lg:p-7">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="flex items-start gap-4 min-w-0">
+                <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${selectedSubject.color}20`, color: selectedSubject.color }}>
+                  <BookOpen size={23} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-widest text-tertiary font-semibold mb-1">Subject library</p>
+                  <h2 className="text-2xl font-bold text-primary">{selectedSubject.name}</h2>
+                  <p className="text-sm text-secondary mt-1">{[selectedSubject.qualification_level, selectedSubject.exam_board].filter(Boolean).join(' · ') || 'Organise your topics and revision'}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button onClick={() => { setEditingSubject(selectedSubject); setShowSubjectModal(true); }} className="btn btn-secondary"><Edit2 size={15} /> Edit subject</button>
+                <button onClick={() => setShowTopicModal({ parentId: null })} className="btn btn-primary"><Plus size={15} /> Add topic</button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-6">
+              <div className="rounded-xl p-3 bg-app-subtle" style={{ background: 'var(--bg-tertiary)' }}>
+                <p className="text-xs text-tertiary">Topics</p>
+                <p className="text-xl font-semibold text-primary">{data.topics.filter((t) => t.subject_id === selectedSubject.id).length}</p>
+              </div>
+              <div className="rounded-xl p-3" style={{ background: 'var(--bg-tertiary)' }}>
+                <p className="text-xs text-tertiary">Study sessions</p>
+                <p className="text-xl font-semibold text-primary">{data.studySessions.filter((s) => s.subject_id === selectedSubject.id).length}</p>
+              </div>
+              <div className="rounded-xl p-3" style={{ background: 'var(--bg-tertiary)' }}>
+                <p className="text-xs text-tertiary">Exam board</p>
+                <p className="text-sm font-semibold text-primary mt-1">{selectedSubject.exam_board || 'Not set'}</p>
+              </div>
+            </div>
+          </div>
+          <div className="card p-5 lg:p-6">
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 className="font-semibold text-primary">Topics and folders</h3>
+                <p className="text-sm text-secondary mt-1">Your subject content, organised into topics and subtopics.</p>
+              </div>
+              <button onClick={() => setShowTopicModal({ parentId: null })} className="btn btn-secondary text-sm sm:hidden"><Plus size={14} /> Add</button>
+            </div>
+            <div className="border-t border-app pt-3">
+              {data.getTopicTree(selectedSubject.id).length === 0 ? (
+                <EmptyState icon={<FolderPlus size={36} />} title="No topics yet" description="Add your first topic to start building your subject structure." action={<button onClick={() => setShowTopicModal({ parentId: null })} className="btn btn-secondary text-sm"><Plus size={14} /> Add topic</button>} />
+              ) : renderTopicTree(data.getTopicTree(selectedSubject.id))}
+            </div>
+          </div>
+        </section>
       ) : (
-        <div className="grid lg:grid-cols-3 gap-6">
-          {/* Subject list */}
-          <div className="space-y-2">
-            {data.subjects.map((subject) => {
-              const topicCount = data.topics.filter((t) => t.subject_id === subject.id).length;
-              const sessionCount = data.studySessions.filter((s) => s.subject_id === subject.id).length;
-              return (
-                <div
-                  key={subject.id}
-                  onClick={() => setSelectedSubject(subject)}
-                  className={`card p-4 cursor-pointer transition-all hover:shadow-md ${
-                    selectedSubject?.id === subject.id ? 'ring-2 ring-brand-500' : ''
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${subject.color}20`, color: subject.color }}>
-                      <BookOpen size={20} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-primary truncate">{subject.name}</p>
-                      <div className="flex items-center gap-2 mt-1 text-xs text-tertiary">
-                        <span>{topicCount} topics</span>
-                        <span>·</span>
-                        <span>{sessionCount} sessions</span>
-                      </div>
-                      {subject.exam_board && (
-                        <span className="badge mt-2" style={{ backgroundColor: `${subject.color}15`, color: subject.color }}>
-                          {subject.exam_board}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setEditingSubject(subject); setShowSubjectModal(true); }}
-                        className="btn-ghost btn !p-1"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setDeleteTarget({ type: 'subject', id: subject.id, name: subject.name }); }}
-                        className="btn-ghost btn !p-1 text-red-500"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {data.subjects.map((subject) => {
+            const topicCount = data.topics.filter((t) => t.subject_id === subject.id).length;
+            const sessionCount = data.studySessions.filter((s) => s.subject_id === subject.id).length;
+            return (
+              <button
+                type="button"
+                key={subject.id}
+                onClick={() => setSelectedSubject(subject)}
+                className="card p-5 text-left flex flex-col min-h-52 group hover:border-brand-400 transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style={{ backgroundColor: `${subject.color}20`, color: subject.color }}>
+                  <BookOpen size={20} />
+                </div>
+                <div className="flex items-start justify-between gap-3 w-full">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-primary truncate">{subject.name}</h3>
+                    <p className="text-sm text-secondary mt-1">{[subject.qualification_level, subject.exam_board].filter(Boolean).join(' · ')}</p>
                   </div>
+                  <ChevronRight size={18} className="text-tertiary shrink-0 mt-1 group-hover:translate-x-0.5 transition-transform" />
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Topic tree */}
-          <div className="lg:col-span-2">
-            {selectedSubject ? (
-              <div className="card p-5">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${selectedSubject.color}20`, color: selectedSubject.color }}>
-                      <Layers size={18} />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-primary">{selectedSubject.name}</h3>
-                      {selectedSubject.qualification_level && (
-                        <p className="text-xs text-tertiary">{selectedSubject.qualification_level}</p>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setShowTopicModal({ parentId: null })}
-                    className="btn btn-secondary text-sm"
-                  >
-                    <Plus size={14} /> Add topic
-                  </button>
+                <div className="flex items-center gap-3 text-xs text-tertiary mt-auto pt-5">
+                  <span>{topicCount} topics</span><span>·</span><span>{sessionCount} sessions</span>
                 </div>
-
-                <div className="border-t border-app pt-3">
-                  {data.getTopicTree(selectedSubject.id).length === 0 ? (
-                    <EmptyState
-                      icon={<FolderPlus size={36} />}
-                      title="No topics yet"
-                      description="Add your first topic to start building your subject structure."
-                      action={
-                        <button onClick={() => setShowTopicModal({ parentId: null })} className="btn btn-secondary text-sm">
-                          <Plus size={14} /> Add topic
-                        </button>
-                      }
-                    />
-                  ) : (
-                    renderTopicTree(data.getTopicTree(selectedSubject.id))
-                  )}
+                <div className="h-1.5 rounded-full mt-3 overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}>
+                  <div className="h-full rounded-full" style={{ width: topicCount ? '100%' : '0%', backgroundColor: subject.color }} />
                 </div>
-              </div>
-            ) : (
-              <div className="card">
-                <EmptyState
-                  icon={<Layers size={48} />}
-                  title="Select a subject"
-                  description="Choose a subject from the left to view and manage its topics."
-                />
-              </div>
-            )}
-          </div>
+              </button>
+            );
+          })}
         </div>
       )}
 
