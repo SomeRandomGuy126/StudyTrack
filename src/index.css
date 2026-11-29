@@ -234,3 +234,50 @@ aside.surface { border-width: 0 1px 0 0; }
 .note-content-preview li,#note-content-editor li{margin:.15rem 0}
 #note-content-editor p{margin:.35rem 0}
 #note-content-editor:empty:before{content:'Write your note here...';color:var(--text-tertiary);pointer-events:none}
+
+
+/* Base44-inspired application frame: shared top edge and quieter navigation rail. */
+@layer components {
+  .app-sidebar-brand {
+    height: 4rem;
+    min-height: 4rem;
+  }
+  .app-sidebar {
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+  }
+  .nav-link {
+    min-height: 2.5rem;
+    border-radius: 0.55rem;
+  }
+  .nav-link.active {
+    background: color-mix(in srgb, var(--accent) 9%, var(--bg-secondary));
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .dark .nav-link.active {
+    background: color-mix(in srgb, var(--accent) 18%, var(--bg-secondary));
+    color: #b9b0ff;
+  }
+}
+
+/* Keep the sidebar brand divider and the content header divider on one baseline. */
+@media (min-width: 1024px) {
+  .app-sidebar-brand { border-bottom: 1px solid var(--border-color); }
+}
+.notes-page .note-card {
+  border-radius: 0.85rem;
+  box-shadow: none;
+  padding: 1.15rem;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.notes-page .note-card:hover {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+.notes-page .notes-toolbar {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
