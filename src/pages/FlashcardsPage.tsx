@@ -19,6 +19,7 @@ export function FlashcardsPage() {
   const [editing, setEditing] = useState<Flashcard | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteDeckId, setDeleteDeckId] = useState<string | null>(null);
+  const [deleteDeckError, setDeleteDeckError] = useState('');
   const [deleteUnsortedOpen, setDeleteUnsortedOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [filterSubject, setFilterSubject] = useState('all');
@@ -45,17 +46,28 @@ export function FlashcardsPage() {
 
   const handleDeleteDeck = async () => {
     if (!deleteDeckId) return;
-    const { error } = await supabase.from('flashcard_decks').delete().eq('id', deleteDeckId);
-    if (error) {
-      console.error('Could not delete flashcard deck:', error);
+    setDeleteDeckError('');
+    try {
+      const { data: deletedDeck, error } = await supabase
+        .from('flashcard_decks')
+        .delete()
+        .eq('id', deleteDeckId)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!deletedDeck) {
+        throw new Error('The deck was not deleted. It may belong to a different account, or your session may need refreshing. Please sign out and back in, then try again.');
+      }
       setDeleteDeckId(null);
-      return;
+      setSelectedDeckId(null);
+      setSearch('');
+      setFilterSubject('all');
+      await data.refresh();
+    } catch (err) {
+      console.error('Could not delete flashcard deck:', err);
+      setDeleteDeckError(err instanceof Error ? err.message : 'Could not delete this deck. Please try again.');
+      setDeleteDeckId(null);
     }
-    setDeleteDeckId(null);
-    setSelectedDeckId(null);
-    setSearch('');
-    setFilterSubject('all');
-    await data.refresh();
   };
 
   const handleDeleteUnsorted = async () => {
@@ -93,6 +105,7 @@ export function FlashcardsPage() {
 
   return (
     <div className="p-4 lg:p-6 max-w-7xl mx-auto">
+      {deleteDeckError && <div role="alert" className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{deleteDeckError}</div>}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           {isDeckView && (
@@ -140,7 +153,7 @@ export function FlashcardsPage() {
                           tabIndex={0}
                           aria-label={`Delete ${deck.name} deck`}
                           title="Delete deck"
-                          onClick={(event) => { event.stopPropagation(); setDeleteDeckId(deck.id); }}
+                          onClick={(event) => { event.stopPropagation(); setDeleteDeckError(''); setDeleteDeckId(deck.id); }}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
