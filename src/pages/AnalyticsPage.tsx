@@ -26,10 +26,10 @@ export function AnalyticsPage() {
 
   const stats = useMemo(() => {
     const totalMinutes = timerSessions.reduce((sum, s) => sum + s.duration_minutes, 0);
-    const todayMinutes = timerSessions.filter((s) => isToday(s.studied_date)).reduce((sum, s) => sum + s.duration_minutes, 0);
+    const todayMinutes = timerSessions.filter((s) => isToday(asLocalDate(s.studied_date))).reduce((sum, s) => sum + s.duration_minutes, 0);
     const yearStart = new Date(new Date().getFullYear(), 0, 1);
     const yearMinutes = timerSessions.filter((s) => asLocalDate(s.studied_date) >= yearStart).reduce((sum, s) => sum + s.duration_minutes, 0);
-    const weekMinutes = timerSessions.filter((s) => isThisWeek(s.studied_date)).reduce((sum, s) => sum + s.duration_minutes, 0);
+    const weekMinutes = timerSessions.filter((s) => isThisWeek(asLocalDate(s.studied_date))).reduce((sum, s) => sum + s.duration_minutes, 0);
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthMinutes = timerSessions.filter((s) => asLocalDate(s.studied_date) >= monthStart).reduce((sum, s) => sum + s.duration_minutes, 0);
