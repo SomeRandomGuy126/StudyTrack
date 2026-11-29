@@ -18,6 +18,7 @@ export function FlashcardsPage() {
   const [showDeckModal, setShowDeckModal] = useState(false);
   const [editing, setEditing] = useState<Flashcard | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteDeckId, setDeleteDeckId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filterSubject, setFilterSubject] = useState('all');
   const [studyMode, setStudyMode] = useState(false);
@@ -40,6 +41,21 @@ export function FlashcardsPage() {
   if (data.loading) {
     return <div className="flex items-center justify-center py-20"><Spinner size={32} className="text-brand-500" /></div>;
   }
+
+  const handleDeleteDeck = async () => {
+    if (!deleteDeckId) return;
+    const { error } = await supabase.from('flashcard_decks').delete().eq('id', deleteDeckId);
+    if (error) {
+      console.error('Could not delete flashcard deck:', error);
+      setDeleteDeckId(null);
+      return;
+    }
+    setDeleteDeckId(null);
+    setSelectedDeckId(null);
+    setSearch('');
+    setFilterSubject('all');
+    await data.refresh();
+  };
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -75,6 +91,7 @@ export function FlashcardsPage() {
         <div className="flex flex-wrap gap-2">
           {!isDeckView && <button onClick={() => setShowDeckModal(true)} className="btn btn-secondary"><FolderPlus size={16} /> New deck</button>}
           {isDeckView && <>
+            {selectedDeck && <button onClick={() => setDeleteDeckId(selectedDeck.id)} className="btn btn-secondary text-red-500"><Trash2 size={16} /> Delete deck</button>}
             <button onClick={() => setShowAIGen(true)} className="btn btn-secondary"><Sparkles size={16} /> AI generate</button>
             <button onClick={() => { setEditing(null); setShowModal(true); }} className="btn btn-primary"><Plus size={16} /> New card</button>
           </>}
@@ -174,6 +191,7 @@ export function FlashcardsPage() {
       {studyMode && studyCards.length > 0 && <StudyMode cards={studyCards} onClose={() => setStudyMode(false)} onComplete={() => { data.refresh(); }} />}
 
       <ConfirmDialog open={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={handleDelete} title="Delete flashcard" message="Are you sure you want to delete this flashcard?" confirmLabel="Delete" />
+      <ConfirmDialog open={!!deleteDeckId} onClose={() => setDeleteDeckId(null)} onConfirm={handleDeleteDeck} title="Delete flashcard deck" message="Delete this deck? Its flashcards will be kept and moved to Unsorted cards." confirmLabel="Delete deck" />
     </div>
   );
 }
