@@ -157,7 +157,7 @@ export function AppShell() {
       <button
         type="button"
         onClick={() => { setPage('dashboard'); setSidebarOpen(false); }}
-        className="group flex items-center gap-3 px-4 py-5 border-b border-app text-left w-full transition-all duration-300 hover:bg-white/40 dark:hover:bg-white/[0.06]"
+        className="app-sidebar-brand group flex items-center gap-3 px-4 border-b border-app text-left w-full transition-colors duration-200 hover:bg-white/40 dark:hover:bg-white/[0.06]"
         aria-label="Go to StudyTrack dashboard"
         title="Go to dashboard"
       >
@@ -204,7 +204,7 @@ export function AppShell() {
   return (
     <div className="min-h-screen flex" style={{ backgroundColor: 'var(--bg-primary)' }}>
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex w-64 flex-col surface border-r border-app shrink-0">
+      <aside className="app-sidebar hidden lg:flex w-64 flex-col shrink-0">
         <SidebarContent />
       </aside>
 
@@ -212,7 +212,7 @@ export function AppShell() {
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-40 flex">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative w-64 flex flex-col surface border-r border-app animate-slide-in-right">
+          <aside className="app-sidebar relative w-64 flex flex-col animate-slide-in-right">
             <button
               onClick={() => setSidebarOpen(false)}
               className="absolute top-4 right-4 btn-ghost btn !p-1.5 z-10"
@@ -227,7 +227,7 @@ export function AppShell() {
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <header className="h-16 border-b border-app surface flex items-center gap-4 px-4 lg:px-6 shrink-0">
+        <header className="h-16 min-h-16 border-b border-app surface flex items-center gap-4 px-4 lg:px-6 shrink-0">
           <button onClick={() => setSidebarOpen(true)} className="lg:hidden btn-ghost btn !p-2">
             <Menu size={20} />
           </button>
