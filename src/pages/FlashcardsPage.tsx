@@ -118,7 +118,26 @@ export function FlashcardsPage() {
                   <button key={deck.id} type="button" onClick={() => setSelectedDeckId(deck.id)} className="card p-5 text-left hover:shadow-md transition-shadow group">
                     <div className="flex items-start justify-between gap-3">
                       <div className="w-11 h-11 rounded-xl surface-tertiary flex items-center justify-center text-brand-500"><Layers size={22} /></div>
-                      <span className="badge">{count} cards</span>
+                      <div className="flex items-center gap-2">
+                        <span className="badge">{count} cards</span>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Delete ${deck.name} deck`}
+                          title="Delete deck"
+                          onClick={(event) => { event.stopPropagation(); setDeleteDeckId(deck.id); }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              setDeleteDeckId(deck.id);
+                            }
+                          }}
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-red-500 hover:bg-red-500/10 cursor-pointer"
+                        >
+                          <Trash2 size={16} />
+                        </span>
+                      </div>
                     </div>
                     <h2 className="font-semibold text-primary mt-4">{deck.name}</h2>
                     <p className="text-xs text-tertiary mt-1">{deck.subject?.name ?? 'Mixed subjects'}</p>
