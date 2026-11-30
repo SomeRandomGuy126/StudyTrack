@@ -366,3 +366,6 @@ aside.surface { border-width: 0 1px 0 0; }
  .notes-editor-footer { align-items:flex-start; flex-direction:column; }
  .notes-editor-footer>div { width:100%; justify-content:flex-end; flex-wrap:wrap; }
 }
+
+.notes-heading-actions { display:flex; align-items:center; gap:.55rem; }
+@media(max-width:560px){.notes-heading-actions{flex-direction:column;align-items:stretch}.notes-heading-actions .btn{justify-content:center}}
