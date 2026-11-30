@@ -63,6 +63,7 @@ export function NotesPage() {
   const [filterSubject, setFilterSubject] = useState('all');
   const [selected, setSelected] = useState<Note | null>(null);
   const [creating, setCreating] = useState(false);
+  const [initialTitle, setInitialTitle] = useState('');
   const [preview, setPreview] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -72,7 +73,8 @@ export function NotesPage() {
       (!search || n.title.toLowerCase().includes(search.toLowerCase()) || n.content.toLowerCase().includes(search.toLowerCase()))),
   [data.notes, filterSubject, search]);
 
-  const newNote = () => { setSelected(null); setCreating(true); setPreview(false); };
+  const newNote = () => { setSelected(null); setInitialTitle(''); setCreating(true); setPreview(false); };
+  const quickNote = () => { const stamp=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); setSelected(null); setInitialTitle('Quick note · '+stamp); setCreating(true); setPreview(false); };
   const saveNote = async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
     if (!user) throw new Error('You need to be signed in to save notes.');
     const result = id
@@ -97,7 +99,7 @@ export function NotesPage() {
   return <div className="notes-page notes-workspace">
     <div className="notes-heading">
       <div><p className="notes-eyebrow">KNOWLEDGE</p><h1>Notes</h1><p>Long-form notes linked to your subjects and topics.</p></div>
-      <button className="btn btn-primary notes-new-button" onClick={newNote}><Plus size={16}/> New note</button>
+      <div className="notes-heading-actions"><button className="btn btn-secondary" onClick={quickNote}><StickyNote size={15}/> Quick note</button><button className="btn btn-primary notes-new-button" onClick={newNote}><Plus size={16}/> New note</button></div>
     </div>
     <div className="notes-layout">
       <aside className="notes-library">
@@ -122,7 +124,7 @@ export function NotesPage() {
         </div>
       </aside>
       <main className="notes-editor-panel">
-        {selected || creating ? <NoteEditor key={selected?.id??'new'} note={selected} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
+        {selected || creating ? <NoteEditor key={selected?.id??'new'} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
           <div className="notes-editor-empty"><StickyNote size={34}/><h2>Select a note</h2><p>Choose a note from the left, or create a new one.</p><button className="btn btn-primary" onClick={newNote}><Plus size={16}/> New note</button></div>}
       </main>
     </div>
@@ -131,10 +133,10 @@ export function NotesPage() {
 }
 
 const highlightColors = ['#fff2a8','#ffd6a5','#ffcad4','#e4c1f9','#cddafd','#bde0fe','#caffbf','#d8f3dc'];
-function NoteEditor({note,subjects,topics,userId,preview,onPreview,onSave,onCancel,onDelete}:{
-  note:Note|null;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
+function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,onSave,onCancel,onDelete}:{
+  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
 }) {
-  const [title,setTitle]=useState(note?.title??'');
+  const [title,setTitle]=useState(note?.title??initialTitle);
   const [subjectId,setSubjectId]=useState(note?.subject_id??'');
   const [topicId,setTopicId]=useState(note?.topic_id??'');
   const [saving,setSaving]=useState(false);
@@ -158,6 +160,7 @@ function NoteEditor({note,subjects,topics,userId,preview,onPreview,onSave,onCanc
       <button title="Bold" onMouseDown={e=>e.preventDefault()} onClick={()=>format('bold')}><Bold size={15}/></button>
       <button title="Italic" onMouseDown={e=>e.preventDefault()} onClick={()=>format('italic')}><Italic size={15}/></button>
       <button title="Underline" onMouseDown={e=>e.preventDefault()} onClick={()=>format('underline')}><Underline size={15}/></button>
+      <select aria-label="Font family" title="Font family" defaultValue="Arial" onMouseDown={e=>e.preventDefault()} onChange={e=>format('fontName',e.target.value)}><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times</option><option value="Verdana">Verdana</option><option value="Courier New">Courier</option></select>
       <select aria-label="Text size" title="Text size" defaultValue="3" onMouseDown={e=>e.preventDefault()} onChange={e=>format('fontSize',e.target.value)}><option value="2">Small</option><option value="3">Normal</option><option value="4">Large</option><option value="5">Larger</option><option value="6">Extra large</option></select>
       <span className="notes-toolbar-divider"/>
       <div className="notes-highlight-colors" title="Highlight colour">{highlightColors.map(c=><button key={c} style={{background:c}} aria-label={'Highlight '+c} onMouseDown={e=>e.preventDefault()} onClick={()=>format('hiliteColor',c)}/>)}</div>
