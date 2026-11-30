@@ -3,7 +3,7 @@ import { useUserData } from '@/hooks/useUserData';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { Modal, ConfirmDialog } from '@/components/ui/Modal';
-import { EmptyState, Spinner } from '@/components/ui/Common';
+import { EmptyState } from '@/components/ui/Common';
 import { formatShortDate } from '@/lib/spacedRepetition';
 import type { Note } from '@/lib/supabase';
 
@@ -117,7 +117,7 @@ export function NotesPage() {
           </select>
         </div>
         <div className="notes-list">
-          {data.loading ? <div className="p-6"><Spinner/></div> : filtered.length===0 ?
+          {filtered.length===0 ?
             <EmptyState icon={<StickyNote size={32}/>} title="No notes found" description={search||filterSubject!=='all'?'Try changing your search or filter.':'Create your first note to get started.'} action={<button className="btn btn-primary" onClick={newNote}><Plus size={15}/> New note</button>}/> :
             filtered.map(note=><div key={note.id} className={'notes-list-item '+(selected?.id===note.id?'selected':'')} onClick={()=>{setSelected(note);setCreating(false);setPreview(false);}}>
               <div className="notes-list-item-top"><strong>{note.title||'Untitled note'}</strong><div className="notes-list-actions">
@@ -150,9 +150,8 @@ function NoteEditor({note,creating,subjects,topics,userId,preview,onPreview,onSa
   const [error,setError]=useState('');
   const editorRef=useRef<HTMLDivElement>(null);
   const imageInputRef=useRef<HTMLInputElement>(null);
-  const [ready,setReady]=useState(false);
   const subjectTopics=topics.filter(t=>t.subject_id===subjectId);
-  useEffect(()=>{let cancelled=false;const load=async()=>{const editor=editorRef.current;if(!editor)return;editor.innerHTML=safeNoteHtml(note?.content??'');const imgs=Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-note-image]'));await Promise.all(imgs.map(async img=>{const path=img.dataset.noteImage;if(!path)return;const {data}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(!cancelled&&data?.signedUrl)img.src=data.signedUrl;}));if(!cancelled)setReady(true);};void load();return()=>{cancelled=true;};},[note?.id]);
+  useEffect(()=>{let cancelled=false;const load=async()=>{const editor=editorRef.current;if(!editor)return;editor.innerHTML=safeNoteHtml(note?.content??'');const imgs=Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-note-image]'));await Promise.all(imgs.map(async img=>{const path=img.dataset.noteImage;if(!path)return;const {data}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(!cancelled&&data?.signedUrl)img.src=data.signedUrl;}));};void load();return()=>{cancelled=true;};},[note?.id]);
   const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
   const ensureSavedForImage=async()=>{if(note?.id)return note.id;if(!userId)throw new Error('Sign in before adding images.');const payload={title:title.trim()||'Untitled note',content:safeNoteHtml(editorRef.current?.innerHTML??''),subject_id:subjectId||null,topic_id:topicId||null};const created=await onSave(payload);return created.id;};
   const addImage=async(file?:File)=>{if(!file)return;if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>5*1024*1024){setError('Choose a PNG, JPG, GIF or WebP image smaller than 5 MB.');return;}try{setError('');const id=await ensureSavedForImage();const ext=file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||'png';const path=userId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;const {error:uploadError}=await supabase.storage.from('note-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadError)throw uploadError;const {data:signed,error:signedError}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error('Could not create image preview URL.');const img=document.createElement('img');img.src=signed.signedUrl;img.alt=file.name;img.dataset.noteImage=path;img.style.maxWidth='100%';img.style.height='auto';editorRef.current?.focus();const sel=window.getSelection();if(sel?.rangeCount&&editorRef.current?.contains(sel.anchorNode)){const range=sel.getRangeAt(0);range.deleteContents();range.insertNode(img);range.setStartAfter(img);range.collapse(true);sel.removeAllRanges();sel.addRange(range);}else editorRef.current?.appendChild(img);}catch(e){setError('Image upload failed: '+(e instanceof Error?e.message:'Please try again.'));}};
