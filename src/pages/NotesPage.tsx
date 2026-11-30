@@ -2,23 +2,15 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useUserData } from '@/hooks/useUserData';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { Modal, ConfirmDialog } from '@/components/ui/Modal';
 import { EmptyState } from '@/components/ui/Common';
 import { formatShortDate } from '@/lib/spacedRepetition';
 import type { Note } from '@/lib/supabase';
 
-import { useState, useMemo, useEffect, useRef } from 'react';
-import { useUserData } from '@/hooks/useUserData';
-import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/contexts/AuthContext';
-import { EmptyState, Spinner } from '@/components/ui/Common';
-import { formatShortDate } from '@/lib/spacedRepetition';
-import type { Note } from '@/lib/supabase';
 function safeNoteHtml(value: string) {
   if (!value) return '';
-  const looksLikeHtml = /<\/?(h[1-3]|p|div|ul|ol|li|strong|b|em|i|u|br|span|font|img)\\b/i.test(value);
+  const looksLikeHtml = /<\/?(h[1-3]|p|div|ul|ol|li|strong|b|em|i|u|br|span|font|img)\b/i.test(value);
   const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const source = looksLikeHtml ? value : escaped.replace(/\\r?\\n/g, '<br>');
+  const source = looksLikeHtml ? value : escaped.replace(/\r?\n/g, '<br>');
   const doc = new DOMParser().parseFromString('<div>' + source + '</div>', 'text/html');
   const allowed = new Set(['H1','H2','H3','P','DIV','UL','OL','LI','STRONG','B','EM','I','U','BR','SPAN','FONT']);
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -31,8 +23,8 @@ function safeNoteHtml(value: string) {
       const path = el.getAttribute('data-note-image') ?? '';
       const src = el.getAttribute('src') ?? '';
       const alt = el.getAttribute('alt') ?? 'Note image';
-      if (/^[a-f0-9-]{36}\\/(?:drafts|[a-f0-9-]{36})\\/[a-z0-9._-]+$/i.test(path)) return '<img data-note-image="' + attr(path) + '" alt="' + attr(alt) + '" />';
-      if (/^data:image\\/(png|jpeg|gif|webp);base64,/i.test(src) && src.length <= 5500000) return '<img src="' + attr(src) + '" alt="' + attr(alt) + '" />';
+      if (/^[a-f0-9-]{36}\/(?:drafts|[a-f0-9-]{36})\/[a-z0-9._-]+$/i.test(path)) return '<img data-note-image="' + attr(path) + '" alt="' + attr(alt) + '" />';
+      if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(src) && src.length <= 5500000) return '<img src="' + attr(src) + '" alt="' + attr(alt) + '" />';
       return '';
     }
     const inner = clean(el);
@@ -44,7 +36,7 @@ function safeNoteHtml(value: string) {
     if (el.tagName === 'SPAN' || el.tagName === 'FONT') {
       const raw = el.getAttribute('style') ?? '';
       const safe = raw.split(';').map(x => x.trim()).filter(x =>
-        /^(color|background-color|font-family|font-size):\\s*(#[0-9a-f]{3,8}|rgba?\\([0-9.,%\\s]+\\)|[a-z0-9 ,.'-]+)$/i.test(x)
+        /^(color|background-color|font-family|font-size):\s*(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z0-9 ,.'-]+)$/i.test(x)
       ).join(';');
       const legacyColor = el.getAttribute('color');
       const color = legacyColor && /^#[0-9a-f]{3,8}$/i.test(legacyColor) && !/color:/i.test(safe) ? 'color:' + legacyColor : '';
@@ -56,7 +48,7 @@ function safeNoteHtml(value: string) {
     if (el.tagName === 'BR') return '<br>';
     return '<' + el.tagName.toLowerCase() + '>' + inner + '</' + el.tagName.toLowerCase() + '>';
   }).join('');
-  return clean(doc.body.firstElementChild ?? doc.body).replace(/(?:<p><br><\\/p>)+/g, '');
+  return clean(doc.body.firstElementChild ?? doc.body).replace(/(?:<p><br><\/p>)+/g, '');
 }
 
 import {
@@ -124,14 +116,14 @@ export function NotesPage() {
                 <button title={note.pinned?'Unpin note':'Pin note'} onClick={e=>{e.stopPropagation();void togglePin(note);}}><Pin size={13} className={note.pinned?'text-brand-500':''}/></button>
                 <button title="Delete note" onClick={e=>{e.stopPropagation();setDeleteId(note.id);}}><Trash2 size={13}/></button>
               </div></div>
-              <p>{note.content.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').slice(0,100)||'No content yet'}</p>
+              <p>{note.content.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,100)||'No content yet'}</p>
               <div className="notes-list-meta"><span>{note.subject?.name||'No subject'}</span><span>{formatShortDate(note.updated_at)}</span></div>
             </div>)
           }
         </div>
       </aside>
       <main className="notes-editor-panel">
-        {selected || creating ? <NoteEditor key={selected?.id??'new'} note={selected} creating={creating} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
+        {selected || creating ? <NoteEditor key={selected?.id??'new'} note={selected} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
           <div className="notes-editor-empty"><StickyNote size={34}/><h2>Select a note</h2><p>Choose a note from the left, or create a new one.</p><button className="btn btn-primary" onClick={newNote}><Plus size={16}/> New note</button></div>}
       </main>
     </div>
@@ -140,8 +132,8 @@ export function NotesPage() {
 }
 
 const highlightColors = ['#fff2a8','#ffd6a5','#ffcad4','#e4c1f9','#cddafd','#bde0fe','#caffbf','#d8f3dc'];
-function NoteEditor({note,creating,subjects,topics,userId,preview,onPreview,onSave,onCancel,onDelete}:{
-  note:Note|null;creating:boolean;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
+function NoteEditor({note,subjects,topics,userId,preview,onPreview,onSave,onCancel,onDelete}:{
+  note:Note|null;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
 }) {
   const [title,setTitle]=useState(note?.title??'');
   const [subjectId,setSubjectId]=useState(note?.subject_id??'');
