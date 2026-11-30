@@ -124,7 +124,7 @@ export function NotesPage() {
         </div>
       </aside>
       <main className="notes-editor-panel">
-        {selected || creating ? <NoteEditor key={selected?.id??'new'} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
+        {selected || creating ? <NoteEditor key={selected?.id??(initialTitle||'new')} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
           <div className="notes-editor-empty"><StickyNote size={34}/><h2>Select a note</h2><p>Choose a note from the left, or create a new one.</p><button className="btn btn-primary" onClick={newNote}><Plus size={16}/> New note</button></div>}
       </main>
     </div>
