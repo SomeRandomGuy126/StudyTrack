@@ -73,12 +73,15 @@ export function FlashcardsPage() {
   };
 
   const handleDeleteUnsorted = async () => {
-    const { error } = await supabase.from('flashcards').delete().is('deck_id', null);
-    if (error) {
-      console.error('Could not delete unsorted flashcards:', error);
-      setDeleteUnsortedOpen(false);
-      return;
-    }
+    if (!user) throw new Error('Your session has expired. Please sign in again.');
+    const { data: deletedCards, error } = await supabase
+      .from('flashcards')
+      .delete()
+      .eq('user_id', user.id)
+      .is('deck_id', null)
+      .select('id');
+    if (error) throw new Error('Could not delete unsorted flashcards: ' + error.message);
+    if (!deletedCards?.length) throw new Error('No unsorted flashcards were deleted. Refresh the page and try again.');
     setDeleteUnsortedOpen(false);
     setSelectedDeckId(null);
     setSearch('');
@@ -88,10 +91,21 @@ export function FlashcardsPage() {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from('flashcards').delete().eq('id', deleteId);
-    if (error) console.error('Could not delete flashcard:', error);
+    if (!user) throw new Error('Your session has expired. Please sign in again.');
+
+    const { data: deletedCard, error } = await supabase
+      .from('flashcards')
+      .delete()
+      .eq('id', deleteId)
+      .eq('user_id', user.id)
+      .select('id')
+      .maybeSingle();
+
+    if (error) throw new Error('Could not delete flashcard: ' + error.message);
+    if (!deletedCard) throw new Error('No flashcard was deleted. It may already have been removed, or you may be signed into a different account.');
+
     setDeleteId(null);
-    data.refresh();
+    await data.refresh();
   };
 
   const startStudy = (shuffle: boolean) => {
@@ -232,7 +246,7 @@ export function FlashcardsPage() {
                     <div className="flex items-center gap-2 min-w-0">{card.subject && <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: card.subject.color }} /><span className="text-xs text-tertiary">{card.subject.name}</span></div>}</div>
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button onClick={() => { setEditing(card); setShowModal(true); }} className="btn-ghost btn !p-1"><Edit2 size={14} /></button>
-                      <button onClick={() => setDeleteId(card.id)} className="btn-ghost btn !p-1 text-red-500"><Trash2 size={14} /></button>
+                      <button onClick={() => setDeleteId(card.id)} className="btn-ghost btn !p-1 text-red-500" title="Delete flashcard" aria-label="Delete flashcard"><Trash2 size={14} /></button>
                     </div>
                   </div>
                   <p className="text-sm font-medium text-primary mb-2 line-clamp-3">{card.front}</p>
@@ -660,14 +674,14 @@ function DeckModal({ userId, subjects, onClose, onSaved }: {
     if (!name.trim()) return;
     setSaving(true);
     setError('');
-    const { error: insertError } = await supabase.from('flashcard_decks').insert({
+    const { data: createdDeck, error: insertError } = await supabase.from('flashcard_decks').insert({
       user_id: userId,
       name: name.trim(),
       subject_id: subjectId || null,
-    });
+    }).select('id').single();
     setSaving(false);
-    if (insertError) {
-      setError('Could not create deck: ' + insertError.message);
+    if (insertError || !createdDeck) {
+      setError('Could not create deck: ' + (insertError?.message ?? 'The deck was not returned by the database.'));
       return;
     }
     onSaved();
