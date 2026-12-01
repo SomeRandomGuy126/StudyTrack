@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useUserData } from '@/hooks/useUserData';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -188,7 +188,6 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const [autoSaveStatus,setAutoSaveStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle');
   const editorRef=useRef<HTMLDivElement>(null);
   const imageInputRef=useRef<HTMLInputElement>(null);
-  const subjectTopics=topics.filter(t=>t.subject_id===subjectId);
   const [expanded,setExpanded]=useState(false);
   const savedNoteIdRef=useRef<string|null>(note?.id??null);
   const latestPayloadRef=useRef({title:title.trim()||'Untitled note',content:safeNoteHtml(draftHtml),subject_id:subjectId||null,topic_id:topicId||null});
@@ -357,7 +356,7 @@ function TopicPicker({subjectId,topics,topicId,userId,onChange}:{
     });
   };
 
-  const renderTree=(nodes:PickerTopic[],depth=0):React.ReactNode=>nodes.map(node=>{
+  const renderTree=(nodes:PickerTopic[],depth=0):ReactNode=>nodes.map(node=>{
     const hasChildren=node.children.length>0;
     const isExpanded=query.trim()?true:expandedIds.has(node.id);
     return <div key={node.id}>
