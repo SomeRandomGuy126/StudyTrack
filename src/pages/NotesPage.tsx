@@ -49,7 +49,7 @@ function safeNoteHtml(value: string) {
     if (el.tagName === 'HR') return '<hr>';
     if (el.tagName === 'A') {
       const href = el.getAttribute('href') ?? '';
-      if (/^(https?:\\/\\/|mailto:)/i.test(href)) return '<a href="' + attr(href) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>';
+      if (href.startsWith('https://') || href.startsWith('http://') || href.startsWith('mailto:')) return '<a href="' + attr(href) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>';
       return inner;
     }
     return '<' + el.tagName.toLowerCase() + '>' + inner + '</' + el.tagName.toLowerCase() + '>';
