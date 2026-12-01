@@ -53,7 +53,7 @@ function safeNoteHtml(value: string) {
 
 import {
   StickyNote, Plus, Trash2, Search, Pin, Bold, Italic, Underline,
-  List as ListIcon, Heading, Image as ImageIcon, Eye, Save, X
+  List as ListIcon, Heading, Image as ImageIcon, Eye, Save, X, Maximize2, Minimize2, Folder
 } from 'lucide-react';
 
 export function NotesPage() {
@@ -87,10 +87,10 @@ export function NotesPage() {
   const autoSaveNote = async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
     if (!user) throw new Error('You need to be signed in to save notes.');
     const result = id
-      ? await supabase.from('notes').update({...payload,updated_at:new Date().toISOString()}).eq('id',id).select('*').single()
+      ? await supabase.from('notes').update({...payload,updated_at:new Date().toISOString()}).eq('id',id).eq('user_id',user.id).select('*').single()
       : await supabase.from('notes').insert({...payload,user_id:user.id}).select('*').single();
     if (result.error) throw result.error;
-    if (!id) await data.refresh();
+    await data.refresh();
     return result.data as Note;
   };
   const removeNote = async () => {
@@ -158,35 +158,43 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const editorRef=useRef<HTMLDivElement>(null);
   const imageInputRef=useRef<HTMLInputElement>(null);
   const subjectTopics=topics.filter(t=>t.subject_id===subjectId);
+  const [expanded,setExpanded]=useState(false);
+  const savedNoteIdRef=useRef<string|null>(note?.id??null);
+  const latestPayloadRef=useRef({title:title.trim()||'Untitled note',content:safeNoteHtml(draftHtml),subject_id:subjectId||null,topic_id:topicId||null});
+  const saveQueueRef=useRef<Promise<void>>(Promise.resolve());
+  const signatureRef=useRef('');
+  const draftKey='studytrack-note-draft:'+userId+':'+(note?.id??('new-'+initialTitle));
+  const queueSave=(payload:{title:string;content:string;subject_id:string|null;topic_id:string|null})=>{
+    const signature=JSON.stringify(payload);
+    signatureRef.current=signature;
+    saveQueueRef.current=saveQueueRef.current.then(async()=>{
+      const saved=await onAutoSave(payload,savedNoteIdRef.current??note?.id??undefined);
+      savedNoteIdRef.current=saved.id;
+      setSavedNoteId(saved.id);
+      if(signatureRef.current===signature){lastAutoSavedRef.current=signature;setAutoSaveStatus('saved');setError('');}
+    }).catch(e=>{setAutoSaveStatus('error');setError('Autosave failed: '+(e instanceof Error?e.message:'Please try again. Your draft is still available.'));});
+    return saveQueueRef.current;
+  };
+  useEffect(()=>{try{const raw=localStorage.getItem(draftKey);if(raw){const draft=JSON.parse(raw) as {title?:string;content?:string;subjectId?:string;topicId?:string;updatedAt?:number};if((draft.updatedAt??0)>new Date(note?.updated_at??0).getTime()){if(draft.title!==undefined)setTitle(draft.title);if(draft.content!==undefined){draftHtmlRef.current=draft.content;setDraftHtml(draft.content);}if(draft.subjectId!==undefined)setSubjectId(draft.subjectId);if(draft.topicId!==undefined)setTopicId(draft.topicId);}}}catch{/* Ignore an invalid local recovery draft. */}},[draftKey]);
+  useEffect(()=>{latestPayloadRef.current={title:title.trim()||'Untitled note',content:safeNoteHtml(draftHtml),subject_id:subjectId||null,topic_id:topicId||null};try{localStorage.setItem(draftKey,JSON.stringify({title,content:draftHtml,subjectId,topicId,updatedAt:Date.now()}));}catch{/* Supabase autosave remains the primary store. */}},[title,draftHtml,subjectId,topicId,draftKey]);
+  useEffect(()=>{savedNoteIdRef.current=savedNoteId;},[savedNoteId]);
+  useEffect(()=>()=>{const payload=latestPayloadRef.current;if(payload.title.trim()||payload.content.replace(/<[^>]*>/g,' ').trim())void queueSave(payload);},[]);
   useEffect(()=>{let cancelled=false;const load=async()=>{const editor=editorRef.current;if(!editor)return;editor.innerHTML=safeNoteHtml(draftHtmlRef.current);const imgs=Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-note-image]'));await Promise.all(imgs.map(async img=>{const path=img.dataset.noteImage;if(!path)return;const {data}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(!cancelled&&data?.signedUrl)img.src=data.signedUrl;}));if(!cancelled){draftHtmlRef.current=editor.innerHTML;setDraftHtml(editor.innerHTML);}};void load();return()=>{cancelled=true;};},[note?.id,preview]);
   useEffect(()=>{
-    const content=safeNoteHtml(draftHtml);
-    const hasUserContent=Boolean(title.trim()||content.replace(/<[^>]*>/g,' ').trim());
+    const payload=latestPayloadRef.current;
+    const hasUserContent=Boolean(payload.title.trim()||payload.content.replace(/<[^>]*>/g,' ').trim());
     if(!hasUserContent)return;
-    const payload={title:title.trim()||'Untitled note',content,subject_id:subjectId||null,topic_id:topicId||null};
     const signature=JSON.stringify(payload);
     if(signature===lastAutoSavedRef.current)return;
-    const timer=window.setTimeout(async()=>{
-      setAutoSaveStatus('saving');
-      try{
-        const saved=await onAutoSave(payload,savedNoteId??note?.id??undefined);
-        setSavedNoteId(saved.id);
-        lastAutoSavedRef.current=signature;
-        setAutoSaveStatus('saved');
-        setError('');
-      }catch(e){
-        setAutoSaveStatus('error');
-        setError('Autosave failed: '+(e instanceof Error?e.message:'Please try again. Your draft is still on this page.'));
-      }
-    },1000);
+    const timer=window.setTimeout(()=>{setAutoSaveStatus('saving');void queueSave(payload);},450);
     return()=>window.clearTimeout(timer);
-  },[title,subjectId,topicId,draftHtml,savedNoteId,note?.id,onAutoSave]);
+  },[title,subjectId,topicId,draftHtml]);
   const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
-  const ensureSavedForImage=async()=>{if(savedNoteId)return savedNoteId;if(!userId)throw new Error('Sign in before adding images.');const payload={user_id:userId,title:title.trim()||'Untitled note',content:safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current),subject_id:subjectId||null,topic_id:topicId||null};const {data:created,error:createError}=await supabase.from('notes').insert(payload).select('id').single();if(createError||!created)throw createError??new Error('Could not prepare the note for its image.');setSavedNoteId(created.id);return created.id;};
+  const ensureSavedForImage=async()=>{if(savedNoteId)return savedNoteId;if(!userId)throw new Error('Sign in before adding images.');const payload={user_id:userId,title:title.trim()||'Untitled note',content:safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current),subject_id:subjectId||null,topic_id:topicId||null};const {data:created,error:createError}=await supabase.from('notes').insert(payload).select('id').single();if(createError||!created)throw createError??new Error('Could not prepare the note for its image.');setSavedNoteId(created.id);savedNoteIdRef.current=created.id;return created.id;};
   const addImage=async(file?:File)=>{if(!file)return;if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>5*1024*1024){setError('Choose a PNG, JPG, GIF or WebP image smaller than 5 MB.');return;}try{setError('');const id=await ensureSavedForImage();const ext=file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||'png';const path=userId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;const {error:uploadError}=await supabase.storage.from('note-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadError)throw uploadError;const {data:signed,error:signedError}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error('Could not create image preview URL.');const img=document.createElement('img');img.src=signed.signedUrl;img.alt=file.name;img.dataset.noteImage=path;img.style.maxWidth='100%';img.style.height='auto';editorRef.current?.focus();const sel=window.getSelection();if(sel?.rangeCount&&editorRef.current?.contains(sel.anchorNode)){const range=sel.getRangeAt(0);range.deleteContents();range.insertNode(img);range.setStartAfter(img);range.collapse(true);sel.removeAllRanges();sel.addRange(range);}else editorRef.current?.appendChild(img);draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);}catch(e){setError('Image upload failed: '+(e instanceof Error?e.message:'Please try again.'));}};
   const save=async()=>{if(!title.trim()){setError('Please add a title first.');return;}setSaving(true);setError('');try{const content=safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current);await onSave({title:title.trim(),content,subject_id:subjectId||null,topic_id:topicId||null},savedNoteId??note?.id??undefined);}catch(e){setError('Could not save note: '+(e instanceof Error?e.message:'Please try again.'));}finally{setSaving(false);}};
-  return <div className="notes-editor">
-    <div className="notes-editor-top"><span className="notes-autosave-status" role="status">{autoSaveStatus==='saving'?'Saving…':autoSaveStatus==='saved'?'All changes saved':autoSaveStatus==='error'?'Autosave issue':'Autosave on'}</span><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>setTitle(e.target.value)}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
+  return <div className={'notes-editor '+(expanded?'notes-editor-expanded':'')}>
+    <div className="notes-editor-top"><span className="notes-autosave-status" role="status">{autoSaveStatus==='saving'?'Saving…':autoSaveStatus==='saved'?'All changes saved':autoSaveStatus==='error'?'Autosave issue':'Autosave on'}</span><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>setTitle(e.target.value)}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)} title={expanded?'Minimise editor':'Open full-screen editor'}>{expanded?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{expanded?'Minimise':'Expand'}</span></button><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
     <div className="notes-link-selects"><select className="input" value={subjectId} onChange={e=>{setSubjectId(e.target.value);setTopicId('');}}><option value="">No subject</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><select className="input" value={topicId} onChange={e=>setTopicId(e.target.value)}><option value="">No topic</option>{subjectTopics.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
     {!preview&&<div className="notes-format-toolbar">
       <button title="Heading" onMouseDown={e=>e.preventDefault()} onClick={()=>format('formatBlock','H2')}><Heading size={15}/></button>
