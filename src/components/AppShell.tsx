@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Dashboard } from '@/pages/Dashboard';
 import { SubjectsPage } from '@/pages/SubjectsPage';
-import { NexoraerPage } from '@/pages/NexoraerPage';
+import { StudyTrackerPage } from '@/pages/StudyTrackerPage';
 import { RevisionCentrePage } from '@/pages/RevisionCentrePage';
 import { TasksPage } from '@/pages/TasksPage';
 import { CalendarPage } from '@/pages/CalendarPage';
@@ -141,7 +141,7 @@ export function AppShell() {
       case 'dashboard': return <Dashboard onNavigate={navigateFromDashboard} />;
       case 'learning': return <LearningCentrePage />;
       case 'subjects': return <SubjectsPage />;
-      case 'study': return <NexoraerPage />;
+      case 'study': return <StudyTrackerPage />;
       case 'revision': return <RevisionCentrePage initialTab={revisionInitialTab} />;
       case 'tasks': return <TasksPage initialFilter={tasksInitialFilter} />;
       case 'calendar': return <CalendarPage />;
