@@ -67,6 +67,12 @@ export function NotesPage() {
   const [preview, setPreview] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
+  const filtered = useMemo(() => [...data.notes]
+    .sort((a,b) => Number(b.pinned)-Number(a.pinned) || new Date(b.updated_at).getTime()-new Date(a.updated_at).getTime())
+    .filter(n => (filterSubject === 'all' || n.subject_id === filterSubject) &&
+      (!search || n.title.toLowerCase().includes(search.toLowerCase()) || n.content.toLowerCase().includes(search.toLowerCase()))),
+  [data.notes, filterSubject, search]);
+
   const noteGroups = useMemo(() => {
     const groups = data.subjects.map(subject => ({
       id: subject.id,
@@ -80,12 +86,6 @@ export function NotesPage() {
     if (noSubject.length) groups.push({ id: 'no-subject', name: 'Unsorted notes', topicGroups: [], unassigned: noSubject });
     return groups;
   }, [filtered, data.subjects, data.topics]);
-
-  const filtered = useMemo(() => [...data.notes]
-    .sort((a,b) => Number(b.pinned)-Number(a.pinned) || new Date(b.updated_at).getTime()-new Date(a.updated_at).getTime())
-    .filter(n => (filterSubject === 'all' || n.subject_id === filterSubject) &&
-      (!search || n.title.toLowerCase().includes(search.toLowerCase()) || n.content.toLowerCase().includes(search.toLowerCase()))),
-  [data.notes, filterSubject, search]);
 
   const newNote = () => { setSelected(null); setInitialTitle(''); setCreating(true); setPreview(false); };
   const quickNote = () => { const stamp=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); setSelected(null); setInitialTitle('Quick note · '+stamp); setCreating(true); setPreview(false); };
@@ -212,7 +212,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   useEffect(()=>{let cancelled=false;const load=async()=>{const editor=editorRef.current;if(!editor)return;editor.innerHTML=safeNoteHtml(draftHtmlRef.current);const imgs=Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-note-image]'));await Promise.all(imgs.map(async img=>{const path=img.dataset.noteImage;if(!path)return;const {data}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(!cancelled&&data?.signedUrl)img.src=data.signedUrl;}));if(!cancelled){draftHtmlRef.current=editor.innerHTML;setDraftHtml(editor.innerHTML);}};void load();return()=>{cancelled=true;};},[note?.id,preview]);
   useEffect(()=>{
     const payload=latestPayloadRef.current;
-    const hasUserContent=Boolean(payload.title.trim()||payload.content.replace(/<[^>]*>/g,' ').trim());
+    const hasUserContent=Boolean(title.trim()||payload.content.replace(/<[^>]*>/g,' ').trim());
     if(!hasUserContent)return;
     const signature=JSON.stringify(payload);
     if(signature===lastAutoSavedRef.current)return;
