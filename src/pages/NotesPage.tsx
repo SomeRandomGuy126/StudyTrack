@@ -67,6 +67,20 @@ export function NotesPage() {
   const [preview, setPreview] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
+  const noteGroups = useMemo(() => {
+    const groups = data.subjects.map(subject => ({
+      id: subject.id,
+      name: subject.name,
+      topicGroups: data.topics.filter(topic => topic.subject_id === subject.id)
+        .map(topic => ({ id: topic.id, name: topic.name, notes: filtered.filter(note => note.subject_id === subject.id && note.topic_id === topic.id) }))
+        .filter(group => group.notes.length > 0),
+      unassigned: filtered.filter(note => note.subject_id === subject.id && !note.topic_id),
+    })).filter(group => group.topicGroups.length > 0 || group.unassigned.length > 0);
+    const noSubject = filtered.filter(note => !note.subject_id);
+    if (noSubject.length) groups.push({ id: 'no-subject', name: 'Unsorted notes', topicGroups: [], unassigned: noSubject });
+    return groups;
+  }, [filtered, data.subjects, data.topics]);
+
   const filtered = useMemo(() => [...data.notes]
     .sort((a,b) => Number(b.pinned)-Number(a.pinned) || new Date(b.updated_at).getTime()-new Date(a.updated_at).getTime())
     .filter(n => (filterSubject === 'all' || n.subject_id === filterSubject) &&
@@ -121,14 +135,30 @@ export function NotesPage() {
         <div className="notes-list">
           {filtered.length===0 ?
             <EmptyState icon={<StickyNote size={32}/>} title="No notes found" description={search||filterSubject!=='all'?'Try changing your search or filter.':'Create your first note to get started.'} action={<button className="btn btn-primary" onClick={newNote}><Plus size={15}/> New note</button>}/> :
-            filtered.map(note=><div key={note.id} className={'notes-list-item '+(selected?.id===note.id?'selected':'')} onClick={()=>{setSelected(note);setCreating(false);setPreview(false);}}>
-              <div className="notes-list-item-top"><strong>{note.title||'Untitled note'}</strong><div className="notes-list-actions">
-                <button title={note.pinned?'Unpin note':'Pin note'} onClick={e=>{e.stopPropagation();void togglePin(note);}}><Pin size={13} className={note.pinned?'text-brand-500':''}/></button>
-                <button title="Delete note" onClick={e=>{e.stopPropagation();setDeleteId(note.id);}}><Trash2 size={13}/></button>
-              </div></div>
-              <p>{note.content.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,100)||'No content yet'}</p>
-              <div className="notes-list-meta"><span>{note.subject?.name||'No subject'}</span><span>{formatShortDate(note.updated_at)}</span></div>
-            </div>)
+            noteGroups.map(group=><details key={group.id} className="notes-folder" open>
+              <summary><Folder size={14}/><strong>{group.name}</strong><span>{group.topicGroups.reduce((total,topic)=>total+topic.notes.length,0)+group.unassigned.length}</span></summary>
+              <div className="notes-folder-content">
+                {group.topicGroups.map(topic=><details key={topic.id} className="notes-topic-folder" open>
+                  <summary><Folder size={13}/><span>{topic.name}</span><span>{topic.notes.length}</span></summary>
+                  {topic.notes.map(note=><div key={note.id} className={'notes-list-item '+(selected?.id===note.id?'selected':'')} onClick={()=>{setSelected(note);setCreating(false);setPreview(false);}}>
+                    <div className="notes-list-item-top"><strong>{note.title||'Untitled note'}</strong><div className="notes-list-actions">
+                      <button title={note.pinned?'Unpin note':'Pin note'} onClick={e=>{e.stopPropagation();void togglePin(note);}}><Pin size={13} className={note.pinned?'text-brand-500':''}/></button>
+                      <button title="Delete note" onClick={e=>{e.stopPropagation();setDeleteId(note.id);}}><Trash2 size={13}/></button>
+                    </div></div>
+                    <p>{note.content.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,100)||'No content yet'}</p>
+                    <div className="notes-list-meta"><span>{group.name} / {topic.name}</span><span>{formatShortDate(note.updated_at)}</span></div>
+                  </div>)}
+                </details>)}
+                {group.unassigned.map(note=><div key={note.id} className={'notes-list-item '+(selected?.id===note.id?'selected':'')} onClick={()=>{setSelected(note);setCreating(false);setPreview(false);}}>
+                  <div className="notes-list-item-top"><strong>{note.title||'Untitled note'}</strong><div className="notes-list-actions">
+                    <button title={note.pinned?'Unpin note':'Pin note'} onClick={e=>{e.stopPropagation();void togglePin(note);}}><Pin size={13} className={note.pinned?'text-brand-500':''}/></button>
+                    <button title="Delete note" onClick={e=>{e.stopPropagation();setDeleteId(note.id);}}><Trash2 size={13}/></button>
+                  </div></div>
+                  <p>{note.content.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,100)||'No content yet'}</p>
+                  <div className="notes-list-meta"><span>{group.name}</span><span>{formatShortDate(note.updated_at)}</span></div>
+                </div>)}
+              </div>
+            </details>)
           }
         </div>
       </aside>
