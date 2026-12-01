@@ -157,7 +157,7 @@ export function AppShell() {
       <button
         type="button"
         onClick={() => { setPage('dashboard'); setSidebarOpen(false); }}
-        className="app-sidebar-brand group flex items-center gap-3 px-4 border-b border-app text-left w-full transition-colors duration-200 hover:bg-white/40 dark:hover:bg-white/[0.06]"
+        className="app-sidebar-brand group flex items-center gap-3 px-4 text-left w-full transition-colors duration-200 hover:bg-white/40 dark:hover:bg-white/[0.06]"
         aria-label="Go to StudyTrack dashboard"
         title="Go to dashboard"
       >
@@ -185,7 +185,7 @@ export function AppShell() {
         ))}
       </nav>
 
-      <div className="px-3 py-3 border-t border-app space-y-1">
+      <div className="px-3 py-3 space-y-1">
         <button
           onClick={() => { setPage('settings'); setSidebarOpen(false); }}
           className={`nav-link w-full ${page === 'settings' ? 'active' : ''}`}
@@ -227,7 +227,7 @@ export function AppShell() {
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <header className="h-16 min-h-16 border-b border-app surface flex items-center gap-4 px-4 lg:px-6 shrink-0">
+        <header className="h-16 min-h-16 surface flex items-center gap-4 px-4 lg:px-6 shrink-0">
           <button onClick={() => setSidebarOpen(true)} className="lg:hidden btn-ghost btn !p-2">
             <Menu size={20} />
           </button>
