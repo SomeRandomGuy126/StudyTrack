@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { GraduationCap, Mail, Lock, ArrowRight, BookOpen, Brain, Calendar } from 'lucide-react';
+import { Orbit, Mail, Lock, ArrowRight, BookOpen, Brain, Calendar } from 'lucide-react';
 
 type Props = {
   mode: 'login' | 'signup' | 'reset';
@@ -47,9 +47,9 @@ export function AuthPage({ mode, setMode }: Props) {
         <div className="relative z-10 flex flex-col justify-center px-16 text-white">
           <div className="flex items-center gap-3 mb-12">
             <div className="w-12 h-12 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center">
-              <GraduationCap size={28} />
+              <Orbit size={30} strokeWidth={1.7} />
             </div>
-            <span className="text-2xl font-bold">StudyTrack</span>
+            <span className="text-2xl font-bold">Nexora</span>
           </div>
           <h1 className="text-4xl font-bold leading-tight mb-4">
             Your AI-powered<br />study companion
@@ -79,9 +79,9 @@ export function AuthPage({ mode, setMode }: Props) {
         <div className="w-full max-w-sm">
           <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
             <div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center text-white">
-              <GraduationCap size={22} />
+              <Orbit size={24} strokeWidth={1.7} />
             </div>
-            <span className="text-xl font-bold text-primary">StudyTrack</span>
+            <span className="text-xl font-bold text-primary">Nexora</span>
           </div>
 
           <h2 className="text-2xl font-bold text-primary mb-2">
