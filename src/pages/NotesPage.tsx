@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useUserData } from '@/hooks/useUserData';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -98,15 +98,15 @@ export function NotesPage() {
     setSelected(result.data as Note); setCreating(false); await data.refresh();
     return result.data as Note;
   };
-  const autoSaveNote = async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
+  const autoSaveNote = useCallback(async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
     if (!user) throw new Error('You need to be signed in to save notes.');
     const result = id
       ? await supabase.from('notes').update({...payload,updated_at:new Date().toISOString()}).eq('id',id).eq('user_id',user.id).select('*').single()
       : await supabase.from('notes').insert({...payload,user_id:user.id}).select('*').single();
     if (result.error) throw result.error;
-    await data.refresh();
+    if (!id) await data.refresh();
     return result.data as Note;
-  };
+  }, [user, data.refresh]);
   const removeNote = async () => {
     if (!deleteId) return;
     const {error} = await supabase.from('notes').delete().eq('id',deleteId);
@@ -218,7 +218,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
     if(signature===lastAutoSavedRef.current)return;
     const timer=window.setTimeout(()=>{setAutoSaveStatus('saving');void queueSave(payload);},450);
     return()=>window.clearTimeout(timer);
-  },[title,subjectId,topicId,draftHtml]);
+  },[title,subjectId,topicId,draftHtml,onAutoSave]);
   const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
   const ensureSavedForImage=async()=>{if(savedNoteId)return savedNoteId;if(!userId)throw new Error('Sign in before adding images.');const payload={user_id:userId,title:title.trim()||'Untitled note',content:safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current),subject_id:subjectId||null,topic_id:topicId||null};const {data:created,error:createError}=await supabase.from('notes').insert(payload).select('id').single();if(createError||!created)throw createError??new Error('Could not prepare the note for its image.');setSavedNoteId(created.id);savedNoteIdRef.current=created.id;return created.id;};
   const addImage=async(file?:File)=>{if(!file)return;if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>5*1024*1024){setError('Choose a PNG, JPG, GIF or WebP image smaller than 5 MB.');return;}try{setError('');const id=await ensureSavedForImage();const ext=file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||'png';const path=userId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;const {error:uploadError}=await supabase.storage.from('note-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadError)throw uploadError;const {data:signed,error:signedError}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error('Could not create image preview URL.');const img=document.createElement('img');img.src=signed.signedUrl;img.alt=file.name;img.dataset.noteImage=path;img.style.maxWidth='100%';img.style.height='auto';editorRef.current?.focus();const sel=window.getSelection();if(sel?.rangeCount&&editorRef.current?.contains(sel.anchorNode)){const range=sel.getRangeAt(0);range.deleteContents();range.insertNode(img);range.setStartAfter(img);range.collapse(true);sel.removeAllRanges();sel.addRange(range);}else editorRef.current?.appendChild(img);draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);}catch(e){setError('Image upload failed: '+(e instanceof Error?e.message:'Please try again.'));}};
