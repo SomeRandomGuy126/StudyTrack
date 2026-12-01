@@ -561,3 +561,26 @@ aside.surface { border-width: 0 1px 0 0; }
   content: none !important;
   display: none !important;
 }
+
+
+/* Minimal app frame: remove the hard divider rules around the navigation and top bar. */
+.app-sidebar,
+aside.app-sidebar,
+.app-sidebar-brand,
+header.surface,
+.app-shell header,
+.app-sidebar > *,
+.app-sidebar-brand + nav {
+  border-color: transparent !important;
+}
+.app-sidebar {
+  border-right: 0 !important;
+  box-shadow: none !important;
+}
+.app-sidebar-brand {
+  border-bottom: 0 !important;
+}
+header.surface {
+  border: 0 !important;
+  box-shadow: none !important;
+}
