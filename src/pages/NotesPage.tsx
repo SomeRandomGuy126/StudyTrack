@@ -237,14 +237,15 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   },[title,subjectId,topicId,draftHtml,onAutoSave,queueSave]);
   const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
   const editorStats=useMemo(()=>{
-    const doc=new DOMParser().parseFromString(draftHtml||'','text/html');
-    const text=(doc.body.innerText||doc.body.textContent||'').replaceAll(String.fromCharCode(160),' ').replaceAll('\\n',' ').replaceAll('\\r',' ').replaceAll('\\t',' ').trim();
+    const source=(draftHtml||'').replace('</p>',' ').split('</p>').join(' ').split('</div>').join(' ').split('</li>').join(' ').split('</h1>').join(' ').split('</h2>').join(' ').split('</h3>').join(' ').split('<br>').join(' ');
+    const doc=new DOMParser().parseFromString(source,'text/html');
+    const text=(doc.body.innerText||doc.body.textContent||'').split(String.fromCharCode(160)).join(' ').split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(13)).join(' ').split(String.fromCharCode(9)).join(' ').trim();
     return {text,words:text?text.split(' ').filter(Boolean).length:0,paragraphs:doc.body.querySelectorAll('p,div,h1,h2,h3,li,blockquote').length};
   },[draftHtml]);
   const editorText=editorStats.text;
   const wordCount=editorStats.words;
   const characterCount=editorText.length;
-  const characterCountNoSpaces=editorText.replaceAll(' ','').length;
+  const characterCountNoSpaces=editorText.split(' ').join('').length;
   const paragraphCount=editorStats.paragraphs;
   const pageCount=Math.max(1,Math.ceil(wordCount/500));
   const insertHtml=(html:string)=>{editorRef.current?.focus();document.execCommand('insertHTML',false,html);if(editorRef.current){draftHtmlRef.current=editorRef.current.innerHTML;setDraftHtml(draftHtmlRef.current);}};
