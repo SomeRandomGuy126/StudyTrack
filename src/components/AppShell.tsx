@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import {
-  GraduationCap, LayoutDashboard, BookOpen, Clock, RefreshCw, CheckSquare,
+  Orbit, LayoutDashboard, BookOpen, Clock, RefreshCw, CheckSquare,
   Calendar, StickyNote, Layers, BarChart3, Bot, Settings, LogOut,
   Menu, X, Moon, Sun, Search, Sparkles
 } from 'lucide-react';
@@ -158,13 +158,13 @@ export function AppShell() {
         type="button"
         onClick={() => { setPage('dashboard'); setSidebarOpen(false); }}
         className="app-sidebar-brand group flex items-center gap-3 px-4 text-left w-full transition-colors duration-200 hover:bg-white/40 dark:hover:bg-white/[0.06]"
-        aria-label="Go to StudyTrack dashboard"
+        aria-label="Go to Nexora dashboard"
         title="Go to dashboard"
       >
         <span className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-lg transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3" style={{ background: 'linear-gradient(135deg, var(--accent-secondary), var(--accent))' }}>
-          <GraduationCap size={20} />
+          <Orbit size={22} strokeWidth={1.8} />
         </span>
-        <span className="text-lg font-bold text-primary tracking-tight">StudyTrack</span>
+        <span className="text-lg font-bold text-primary tracking-tight">Nexora</span>
       </button>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
@@ -248,7 +248,7 @@ export function AppShell() {
                   selectSearchResult(searchResults[0]);
                 }
               }}
-              aria-label="Search your StudyTrack data"
+              aria-label="Search your Nexora data"
               aria-expanded={search.trim().length >= 2}
               aria-controls="global-search-results"
             />
@@ -259,7 +259,7 @@ export function AppShell() {
                 role="listbox"
               >
                 {searching ? (
-                  <p className="px-4 py-3 text-sm text-secondary">Searching your StudyTrack...</p>
+                  <p className="px-4 py-3 text-sm text-secondary">Searching your Nexora...</p>
                 ) : searchResults.length > 0 ? (
                   <div className="max-h-80 overflow-y-auto py-1">
                     {searchResults.map((result) => (
