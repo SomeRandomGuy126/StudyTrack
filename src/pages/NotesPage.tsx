@@ -12,7 +12,7 @@ function safeNoteHtml(value: string) {
   const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const source = looksLikeHtml ? value : escaped.replace(/\r?\n/g, '<br>');
   const doc = new DOMParser().parseFromString('<div>' + source + '</div>', 'text/html');
-  const allowed = new Set(['H1','H2','H3','P','DIV','UL','OL','LI','STRONG','B','EM','I','U','BR','SPAN','FONT','HR','BLOCKQUOTE','TABLE','THEAD','TBODY','TR','TH','TD']);
+  const allowed = new Set(['H1','H2','H3','P','DIV','UL','OL','LI','STRONG','B','EM','I','U','BR','SPAN','FONT','HR','BLOCKQUOTE','TABLE','THEAD','TBODY','TR','TH','TD','A']);
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const attr = (s: string) => esc(s).replace(/"/g, '&quot;');
   const clean = (node: Node): string => Array.from(node.childNodes).map(child => {
@@ -46,6 +46,12 @@ function safeNoteHtml(value: string) {
       return '<span' + (style ? ' style="' + attr(style) + '"' : '') + '>' + inner + '</span>';
     }
     if (el.tagName === 'BR') return '<br>';
+    if (el.tagName === 'HR') return '<hr>';
+    if (el.tagName === 'A') {
+      const href = el.getAttribute('href') ?? '';
+      if (/^(https?:\\/\\/|mailto:)/i.test(href)) return '<a href="' + attr(href) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>';
+      return inner;
+    }
     return '<' + el.tagName.toLowerCase() + '>' + inner + '</' + el.tagName.toLowerCase() + '>';
   }).join('');
   return clean(doc.body.firstElementChild ?? doc.body).replace(/(?:<p><br><\/p>)+/g, '');
