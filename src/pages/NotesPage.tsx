@@ -489,15 +489,15 @@ function TopicPicker({subjectId,topics,topicId,userId,onChange}:{
       <span className={'truncate '+(!selectedTopic?'text-tertiary':'text-primary')}>{selectedTopic?selectedPath:'No topic selected'}</span>
       <ChevronDown size={15} className="shrink-0 text-tertiary"/>
     </button>
-    {open&&<div className="absolute left-0 right-0 top-full z-[80] mt-2 overflow-hidden rounded-xl border border-app bg-app shadow-xl" role="dialog" aria-label="Select a topic">
-      <div className="sticky top-0 z-10 border-b border-app p-2.5 bg-app">
+    {open&&<div className="notes-topic-picker-popover absolute left-0 right-0 top-full z-[80] mt-2 overflow-hidden rounded-xl border border-app shadow-xl" role="dialog" aria-label="Select a topic">
+      <div className="notes-topic-picker-search sticky top-0 z-10 border-b border-app p-2.5">
         <div className="flex items-center gap-2 rounded-lg border border-app px-3 py-2">
           <Search size={15} className="shrink-0 text-tertiary"/>
           <input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search topics and subtopics..." className="w-full min-w-0 bg-transparent text-sm text-primary outline-none placeholder:text-tertiary"/>
           {query&&<button type="button" onClick={()=>setQuery('')} className="text-tertiary hover:text-primary" aria-label="Clear search"><X size={14}/></button>}
         </div>
       </div>
-      <div className="max-h-[340px] overflow-y-auto p-2">
+      <div className="notes-topic-picker-list max-h-[340px] overflow-y-auto p-2">
         <button type="button" onClick={()=>choose('')} className={'w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm text-left '+(!topicId?'bg-brand-500/10 text-brand-600 dark:text-brand-300':'text-secondary hover:surface-tertiary')}>
           <span>No topic</span>{!topicId&&<Check size={15}/>}
         </button>
@@ -514,7 +514,7 @@ function TopicPicker({subjectId,topics,topicId,userId,onChange}:{
         {query.trim()&&filteredTree.length===0&&<div className="px-3 py-8 text-center text-sm text-tertiary">No matching topics found.</div>}
         {!query.trim()&&subjectTopics.length===0&&<div className="px-3 py-8 text-center text-sm text-tertiary">No topics have been added to this subject yet.</div>}
       </div>
-      <div className="border-t border-app px-3 py-2 text-xs text-tertiary bg-app-subtle">{subjectTopics.length} topics and subtopics · Search by name</div>
+      <div className="notes-topic-picker-footer border-t border-app px-3 py-2 text-xs text-tertiary">{subjectTopics.length} topics and subtopics · Search by name</div>
     </div>}
   </div>;
 }
