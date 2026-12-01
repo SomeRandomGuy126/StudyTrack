@@ -84,6 +84,15 @@ export function NotesPage() {
     setSelected(result.data as Note); setCreating(false); await data.refresh();
     return result.data as Note;
   };
+  const autoSaveNote = async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
+    if (!user) throw new Error('You need to be signed in to save notes.');
+    const result = id
+      ? await supabase.from('notes').update({...payload,updated_at:new Date().toISOString()}).eq('id',id).select('*').single()
+      : await supabase.from('notes').insert({...payload,user_id:user.id}).select('*').single();
+    if (result.error) throw result.error;
+    if (!id) await data.refresh();
+    return result.data as Note;
+  };
   const removeNote = async () => {
     if (!deleteId) return;
     const {error} = await supabase.from('notes').delete().eq('id',deleteId);
@@ -124,7 +133,7 @@ export function NotesPage() {
         </div>
       </aside>
       <main className="notes-editor-panel">
-        {selected || creating ? <NoteEditor key={selected?.id??(initialTitle||'new')} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
+        {selected || creating ? <NoteEditor key={selected?.id??(initialTitle||'new')} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onAutoSave={autoSaveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
           <div className="notes-editor-empty"><StickyNote size={34}/><h2>Select a note</h2><p>Choose a note from the left, or create a new one.</p><button className="btn btn-primary" onClick={newNote}><Plus size={16}/> New note</button></div>}
       </main>
     </div>
@@ -133,8 +142,8 @@ export function NotesPage() {
 }
 
 const highlightColors = ['#fff2a8','#ffd6a5','#ffcad4','#e4c1f9','#cddafd','#bde0fe','#caffbf','#d8f3dc'];
-function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,onSave,onCancel,onDelete}:{
-  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
+function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,onSave,onAutoSave,onCancel,onDelete}:{
+  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onAutoSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
 }) {
   const [title,setTitle]=useState(note?.title??initialTitle);
   const [subjectId,setSubjectId]=useState(note?.subject_id??'');
@@ -144,16 +153,40 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const [savedNoteId,setSavedNoteId]=useState<string|null>(note?.id??null);
   const [draftHtml,setDraftHtml]=useState(note?.content??'');
   const draftHtmlRef=useRef(note?.content??'');
+  const lastAutoSavedRef=useRef('');
+  const [autoSaveStatus,setAutoSaveStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle');
   const editorRef=useRef<HTMLDivElement>(null);
   const imageInputRef=useRef<HTMLInputElement>(null);
   const subjectTopics=topics.filter(t=>t.subject_id===subjectId);
   useEffect(()=>{let cancelled=false;const load=async()=>{const editor=editorRef.current;if(!editor)return;editor.innerHTML=safeNoteHtml(draftHtmlRef.current);const imgs=Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-note-image]'));await Promise.all(imgs.map(async img=>{const path=img.dataset.noteImage;if(!path)return;const {data}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(!cancelled&&data?.signedUrl)img.src=data.signedUrl;}));if(!cancelled){draftHtmlRef.current=editor.innerHTML;setDraftHtml(editor.innerHTML);}};void load();return()=>{cancelled=true;};},[note?.id,preview]);
+  useEffect(()=>{
+    const content=safeNoteHtml(draftHtml);
+    const hasUserContent=Boolean(title.trim()||content.replace(/<[^>]*>/g,' ').trim());
+    if(!hasUserContent)return;
+    const payload={title:title.trim()||'Untitled note',content,subject_id:subjectId||null,topic_id:topicId||null};
+    const signature=JSON.stringify(payload);
+    if(signature===lastAutoSavedRef.current)return;
+    const timer=window.setTimeout(async()=>{
+      setAutoSaveStatus('saving');
+      try{
+        const saved=await onAutoSave(payload,savedNoteId??note?.id??undefined);
+        setSavedNoteId(saved.id);
+        lastAutoSavedRef.current=signature;
+        setAutoSaveStatus('saved');
+        setError('');
+      }catch(e){
+        setAutoSaveStatus('error');
+        setError('Autosave failed: '+(e instanceof Error?e.message:'Please try again. Your draft is still on this page.'));
+      }
+    },1000);
+    return()=>window.clearTimeout(timer);
+  },[title,subjectId,topicId,draftHtml,savedNoteId,note?.id,onAutoSave]);
   const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
   const ensureSavedForImage=async()=>{if(savedNoteId)return savedNoteId;if(!userId)throw new Error('Sign in before adding images.');const payload={user_id:userId,title:title.trim()||'Untitled note',content:safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current),subject_id:subjectId||null,topic_id:topicId||null};const {data:created,error:createError}=await supabase.from('notes').insert(payload).select('id').single();if(createError||!created)throw createError??new Error('Could not prepare the note for its image.');setSavedNoteId(created.id);return created.id;};
   const addImage=async(file?:File)=>{if(!file)return;if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>5*1024*1024){setError('Choose a PNG, JPG, GIF or WebP image smaller than 5 MB.');return;}try{setError('');const id=await ensureSavedForImage();const ext=file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||'png';const path=userId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;const {error:uploadError}=await supabase.storage.from('note-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadError)throw uploadError;const {data:signed,error:signedError}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error('Could not create image preview URL.');const img=document.createElement('img');img.src=signed.signedUrl;img.alt=file.name;img.dataset.noteImage=path;img.style.maxWidth='100%';img.style.height='auto';editorRef.current?.focus();const sel=window.getSelection();if(sel?.rangeCount&&editorRef.current?.contains(sel.anchorNode)){const range=sel.getRangeAt(0);range.deleteContents();range.insertNode(img);range.setStartAfter(img);range.collapse(true);sel.removeAllRanges();sel.addRange(range);}else editorRef.current?.appendChild(img);draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);}catch(e){setError('Image upload failed: '+(e instanceof Error?e.message:'Please try again.'));}};
   const save=async()=>{if(!title.trim()){setError('Please add a title first.');return;}setSaving(true);setError('');try{const content=safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current);await onSave({title:title.trim(),content,subject_id:subjectId||null,topic_id:topicId||null},savedNoteId??note?.id??undefined);}catch(e){setError('Could not save note: '+(e instanceof Error?e.message:'Please try again.'));}finally{setSaving(false);}};
   return <div className="notes-editor">
-    <div className="notes-editor-top"><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>setTitle(e.target.value)}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
+    <div className="notes-editor-top"><span className="notes-autosave-status" role="status">{autoSaveStatus==='saving'?'Saving…':autoSaveStatus==='saved'?'All changes saved':autoSaveStatus==='error'?'Autosave issue':'Autosave on'}</span><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>setTitle(e.target.value)}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
     <div className="notes-link-selects"><select className="input" value={subjectId} onChange={e=>{setSubjectId(e.target.value);setTopicId('');}}><option value="">No subject</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><select className="input" value={topicId} onChange={e=>setTopicId(e.target.value)}><option value="">No topic</option>{subjectTopics.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
     {!preview&&<div className="notes-format-toolbar">
       <button title="Heading" onMouseDown={e=>e.preventDefault()} onClick={()=>format('formatBlock','H2')}><Heading size={15}/></button>
