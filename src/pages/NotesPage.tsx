@@ -194,7 +194,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const saveQueueRef=useRef<Promise<void>>(Promise.resolve());
   const signatureRef=useRef('');
   const draftKey='studytrack-note-draft:'+userId+':'+(note?.id??('new-'+initialTitle));
-  const queueSave=(payload:{title:string;content:string;subject_id:string|null;topic_id:string|null})=>{
+  const queueSave=useCallback((payload:{title:string;content:string;subject_id:string|null;topic_id:string|null})=>{
     const signature=JSON.stringify(payload);
     signatureRef.current=signature;
     saveQueueRef.current=saveQueueRef.current.then(async()=>{
@@ -204,11 +204,11 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
       if(signatureRef.current===signature){lastAutoSavedRef.current=signature;setAutoSaveStatus('saved');setError('');}
     }).catch(e=>{setAutoSaveStatus('error');setError('Autosave failed: '+(e instanceof Error?e.message:'Please try again. Your draft is still available.'));});
     return saveQueueRef.current;
-  };
+  },[onAutoSave,note?.id]);
   useEffect(()=>{try{const raw=localStorage.getItem(draftKey);if(raw){const draft=JSON.parse(raw) as {title?:string;content?:string;subjectId?:string;topicId?:string;updatedAt?:number};if((draft.updatedAt??0)>new Date(note?.updated_at??0).getTime()){if(draft.title!==undefined)setTitle(draft.title);if(draft.content!==undefined){draftHtmlRef.current=draft.content;if(editorRef.current)editorRef.current.innerHTML=safeNoteHtml(draft.content);setDraftHtml(draft.content);}if(draft.subjectId!==undefined)setSubjectId(draft.subjectId);if(draft.topicId!==undefined)setTopicId(draft.topicId);}}}catch{/* Ignore an invalid local recovery draft. */}},[draftKey]);
   useEffect(()=>{latestPayloadRef.current={title:title.trim()||'Untitled note',content:safeNoteHtml(draftHtml),subject_id:subjectId||null,topic_id:topicId||null};try{localStorage.setItem(draftKey,JSON.stringify({title,content:draftHtml,subjectId,topicId,updatedAt:Date.now()}));}catch{/* Supabase autosave remains the primary store. */}},[title,draftHtml,subjectId,topicId,draftKey]);
   useEffect(()=>{savedNoteIdRef.current=savedNoteId;},[savedNoteId]);
-  useEffect(()=>()=>{const payload=latestPayloadRef.current;if(payload.title.trim()||payload.content.replace(/<[^>]*>/g,' ').trim())void queueSave(payload);},[]);
+  useEffect(()=>()=>{const payload=latestPayloadRef.current;if(payload.title.trim()||payload.content.replace(/<[^>]*>/g,' ').trim())void queueSave(payload);},[queueSave]);
   useEffect(()=>{let cancelled=false;const load=async()=>{const editor=editorRef.current;if(!editor)return;editor.innerHTML=safeNoteHtml(draftHtmlRef.current);const imgs=Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-note-image]'));await Promise.all(imgs.map(async img=>{const path=img.dataset.noteImage;if(!path)return;const {data}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(!cancelled&&data?.signedUrl)img.src=data.signedUrl;}));if(!cancelled){draftHtmlRef.current=editor.innerHTML;setDraftHtml(editor.innerHTML);}};void load();return()=>{cancelled=true;};},[note?.id,preview]);
   useEffect(()=>{
     const payload=latestPayloadRef.current;
@@ -218,7 +218,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
     if(signature===lastAutoSavedRef.current)return;
     const timer=window.setTimeout(()=>{setAutoSaveStatus('saving');void queueSave(payload);},450);
     return()=>window.clearTimeout(timer);
-  },[title,subjectId,topicId,draftHtml,onAutoSave]);
+  },[title,subjectId,topicId,draftHtml,onAutoSave,queueSave]);
   const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
   const ensureSavedForImage=async()=>{if(savedNoteId)return savedNoteId;if(!userId)throw new Error('Sign in before adding images.');const payload={user_id:userId,title:title.trim()||'Untitled note',content:safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current),subject_id:subjectId||null,topic_id:topicId||null};const {data:created,error:createError}=await supabase.from('notes').insert(payload).select('id').single();if(createError||!created)throw createError??new Error('Could not prepare the note for its image.');setSavedNoteId(created.id);savedNoteIdRef.current=created.id;return created.id;};
   const addImage=async(file?:File)=>{if(!file)return;if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>5*1024*1024){setError('Choose a PNG, JPG, GIF or WebP image smaller than 5 MB.');return;}try{setError('');const id=await ensureSavedForImage();const ext=file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||'png';const path=userId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;const {error:uploadError}=await supabase.storage.from('note-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadError)throw uploadError;const {data:signed,error:signedError}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error('Could not create image preview URL.');const img=document.createElement('img');img.src=signed.signedUrl;img.alt=file.name;img.dataset.noteImage=path;img.style.maxWidth='100%';img.style.height='auto';editorRef.current?.focus();const sel=window.getSelection();if(sel?.rangeCount&&editorRef.current?.contains(sel.anchorNode)){const range=sel.getRangeAt(0);range.deleteContents();range.insertNode(img);range.setStartAfter(img);range.collapse(true);sel.removeAllRanges();sel.addRange(range);}else editorRef.current?.appendChild(img);draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);}catch(e){setError('Image upload failed: '+(e instanceof Error?e.message:'Please try again.'));}};
