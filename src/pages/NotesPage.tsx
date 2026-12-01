@@ -8,7 +8,7 @@ import type { Note } from '@/lib/supabase';
 
 function safeNoteHtml(value: string) {
   if (!value) return '';
-  const looksLikeHtml = /<\\/?(h[1-3]|p|div|ul|ol|li|strong|b|em|i|u|br|span|font|img|hr|blockquote|table|thead|tbody|tr|th|td|a)\\b/i.test(value);
+  const looksLikeHtml = /<\/?(h[1-3]|p|div|ul|ol|li|strong|b|em|i|u|br|span|font|img|hr|blockquote|table|thead|tbody|tr|th|td|a)\b/i.test(value);
   const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const source = looksLikeHtml ? value : escaped.replace(/\r?\n/g, '<br>');
   const doc = new DOMParser().parseFromString('<div>' + source + '</div>', 'text/html');
