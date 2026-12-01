@@ -53,7 +53,8 @@ function safeNoteHtml(value: string) {
 
 import {
   StickyNote, Plus, Trash2, Search, Pin, Bold, Italic, Underline,
-  List as ListIcon, Heading, Image as ImageIcon, Eye, Save, X, Maximize2, Minimize2, Folder
+  List as ListIcon, Heading, Image as ImageIcon, Eye, Save, X, Maximize2, Minimize2, Folder,
+  ChevronDown, ChevronRight, Check, Clock
 } from 'lucide-react';
 
 export function NotesPage() {
@@ -225,7 +226,13 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const save=async()=>{if(!title.trim()){setError('Please add a title first.');return;}setSaving(true);setError('');try{const content=safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current);await onSave({title:title.trim(),content,subject_id:subjectId||null,topic_id:topicId||null},savedNoteId??note?.id??undefined);}catch(e){setError('Could not save note: '+(e instanceof Error?e.message:'Please try again.'));}finally{setSaving(false);}};
   return <div className={'notes-editor '+(expanded?'notes-editor-expanded':'')}>
     <div className="notes-editor-top"><span className="notes-autosave-status" role="status">{autoSaveStatus==='saving'?'Saving…':autoSaveStatus==='saved'?'All changes saved':autoSaveStatus==='error'?'Autosave issue':'Autosave on'}</span><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>{setTitle(e.target.value);latestPayloadRef.current={...latestPayloadRef.current,title:e.target.value.trim()||'Untitled note'};}}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)} title={expanded?'Minimise editor':'Open full-screen editor'}>{expanded?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{expanded?'Minimise':'Expand'}</span></button><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
-    <div className="notes-link-selects"><select className="input" value={subjectId} onChange={e=>{setSubjectId(e.target.value);setTopicId('');latestPayloadRef.current={...latestPayloadRef.current,subject_id:e.target.value||null,topic_id:null};}}><option value="">No subject</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><select className="input" value={topicId} onChange={e=>{setTopicId(e.target.value);latestPayloadRef.current={...latestPayloadRef.current,topic_id:e.target.value||null};}}><option value="">No topic</option>{subjectTopics.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+    <div className="notes-link-selects"><select className="input" value={subjectId} onChange={e=>{setSubjectId(e.target.value);setTopicId('');latestPayloadRef.current={...latestPayloadRef.current,subject_id:e.target.value||null,topic_id:null};}}><option value="">No subject</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><TopicPicker
+      subjectId={subjectId}
+      topics={topics}
+      topicId={topicId}
+      userId={userId}
+      onChange={id=>{setTopicId(id);latestPayloadRef.current={...latestPayloadRef.current,topic_id:id||null};}}
+    /></div>
     {!preview&&<div className="notes-format-toolbar">
       <button title="Heading" onMouseDown={e=>e.preventDefault()} onClick={()=>format('formatBlock','H2')}><Heading size={15}/></button>
       <button title="Bold" onMouseDown={e=>e.preventDefault()} onClick={()=>format('bold')}><Bold size={15}/></button>
@@ -248,5 +255,174 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
       <div ref={editorRef} contentEditable suppressContentEditableWarning className="notes-content-editable" style={{whiteSpace:'normal'}} onInput={e=>{draftHtmlRef.current=e.currentTarget.innerHTML;setDraftHtml(e.currentTarget.innerHTML);latestPayloadRef.current={...latestPayloadRef.current,content:safeNoteHtml(e.currentTarget.innerHTML)};}} onPaste={e=>{const item=Array.from(e.clipboardData.items).find(i=>i.type.startsWith('image/'));const file=item?.getAsFile();if(file){e.preventDefault();void addImage(file);}}}/>}
     {error&&<p role="alert" className="notes-editor-error">{error}</p>}
     <div className="notes-editor-footer"><span>Markdown supported</span><div><button className="btn btn-secondary" onClick={onCancel}>Close</button>{note&&<button className="btn btn-secondary" onClick={onDelete}><Trash2 size={14}/> Delete</button>}<button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={14}/>{saving?'Saving...':'Save note'}</button></div></div>
+  </div>;
+}
+
+
+type PickerTopic = {
+  id: string;
+  subject_id: string;
+  parent_id: string | null;
+  name: string;
+  position: number;
+  children: PickerTopic[];
+};
+
+function TopicPicker({subjectId,topics,topicId,userId,onChange}:{
+  subjectId:string;
+  topics:PickerTopic[];
+  topicId:string;
+  userId:string;
+  onChange:(id:string)=>void;
+}) {
+  const [open,setOpen]=useState(false);
+  const [query,setQuery]=useState('');
+  const [expandedIds,setExpandedIds]=useState<Set<string>>(()=>new Set());
+  const [recentIds,setRecentIds]=useState<string[]>([]);
+  const rootRef=useRef<HTMLDivElement>(null);
+  const searchRef=useRef<HTMLInputElement>(null);
+  const storageKey='studytrack-recent-note-topics:'+userId;
+
+  const subjectTopics=useMemo(()=>topics.filter(t=>t.subject_id===subjectId),[topics,subjectId]);
+  const topicMap=useMemo(()=>new Map(subjectTopics.map(t=>[t.id,t])),[subjectTopics]);
+  const tree=useMemo(()=>{
+    const build=(parentId:string|null):PickerTopic[]=>subjectTopics
+      .filter(t=>t.parent_id===parentId)
+      .sort((a,b)=>(a.position??0)-(b.position??0)||a.name.localeCompare(b.name))
+      .map(t=>({...t,children:build(t.id)}));
+    const roots=build(null);
+    const rootIds=new Set(roots.map(t=>t.id));
+    const orphans=subjectTopics.filter(t=>t.parent_id&&!topicMap.has(t.parent_id));
+    return [...roots,...orphans.filter(t=>!rootIds.has(t.id)).map(t=>({...t,children:build(t.id)}))];
+  },[subjectTopics,topicMap]);
+
+  useEffect(()=>{
+    try {
+      const stored=JSON.parse(localStorage.getItem(storageKey)||'[]');
+      if(Array.isArray(stored))setRecentIds(stored.filter((id):id is string=>typeof id==='string').slice(0,8));
+    } catch { setRecentIds([]); }
+  },[storageKey]);
+
+  useEffect(()=>{
+    if(!open)return;
+    const onPointerDown=(event:MouseEvent)=>{if(!rootRef.current?.contains(event.target as Node))setOpen(false);};
+    const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape'){setOpen(false);setQuery('');}};
+    document.addEventListener('mousedown',onPointerDown);
+    document.addEventListener('keydown',onKeyDown);
+    searchRef.current?.focus();
+    return()=>{document.removeEventListener('mousedown',onPointerDown);document.removeEventListener('keydown',onKeyDown);};
+  },[open]);
+
+  const filteredTree=useMemo(()=>{
+    const q=query.trim().toLowerCase();
+    if(!q)return tree;
+    const filter=(nodes:PickerTopic[]):PickerTopic[]=>nodes.reduce<PickerTopic[]>((matches,node)=>{
+      const children=filter(node.children);
+      if(node.name.toLowerCase().includes(q))matches.push(node);
+      else if(children.length)matches.push({...node,children});
+      return matches;
+    },[]);
+    return filter(tree);
+  },[tree,query]);
+
+  const selectedTopic=topicMap.get(topicId);
+  const selectedPath=useMemo(()=>{
+    if(!selectedTopic)return '';
+    const names=[selectedTopic.name];
+    let parent=selectedTopic.parent_id;
+    while(parent&&topicMap.has(parent)){
+      const item=topicMap.get(parent)!;
+      names.unshift(item.name);
+      parent=item.parent_id;
+    }
+    return names.join(' / ');
+  },[selectedTopic,topicMap]);
+
+  const choose=(id:string)=>{
+    onChange(id);
+    if(id){
+      const next=[id,...recentIds.filter(existing=>existing!==id)].slice(0,8);
+      setRecentIds(next);
+      try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{/* Recent topics are a convenience only. */}
+    }
+    setOpen(false);
+    setQuery('');
+  };
+
+  const toggle=(id:string)=>{
+    setExpandedIds(previous=>{
+      const next=new Set(previous);
+      if(next.has(id))next.delete(id);else next.add(id);
+      return next;
+    });
+  };
+
+  const renderTree=(nodes:PickerTopic[],depth=0):React.ReactNode=>nodes.map(node=>{
+    const hasChildren=node.children.length>0;
+    const isExpanded=query.trim()?true:expandedIds.has(node.id);
+    return <div key={node.id}>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          className="w-7 h-8 shrink-0 flex items-center justify-center rounded-md hover:surface-tertiary text-tertiary"
+          style={{marginLeft:depth*15}}
+          onClick={()=>hasChildren&&toggle(node.id)}
+          aria-label={(isExpanded?'Collapse ':'Expand ')+node.name}
+          disabled={!hasChildren}
+        >
+          {hasChildren?(isExpanded?<ChevronDown size={14}/>:<ChevronRight size={14}/>):<span className="w-1 h-1 rounded-full bg-current opacity-40"/>}
+        </button>
+        <button
+          type="button"
+          onClick={()=>choose(node.id)}
+          className={'flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors '+(topicId===node.id?'bg-brand-500/10 text-brand-600 dark:text-brand-300':'text-primary hover:surface-tertiary')}
+        >
+          <span className="truncate">{node.name}</span>
+          {topicId===node.id&&<Check size={15} className="shrink-0"/>}
+        </button>
+      </div>
+      {hasChildren&&isExpanded&&<div>{renderTree(node.children,depth+1)}</div>}
+    </div>;
+  });
+
+  const recentTopics=recentIds.map(id=>topicMap.get(id)).filter((topic):topic is PickerTopic=>Boolean(topic));
+  return <div className="relative min-w-0" ref={rootRef}>
+    <button
+      type="button"
+      className="input w-full flex items-center justify-between gap-2 text-left"
+      onClick={()=>setOpen(value=>!value)}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      <span className={'truncate '+(!selectedTopic?'text-tertiary':'text-primary')}>{selectedTopic?selectedPath:'No topic selected'}</span>
+      <ChevronDown size={15} className="shrink-0 text-tertiary"/>
+    </button>
+    {open&&<div className="absolute left-0 right-0 top-full z-[80] mt-2 overflow-hidden rounded-xl border border-app bg-app shadow-xl" role="dialog" aria-label="Select a topic">
+      <div className="sticky top-0 z-10 border-b border-app p-2.5 bg-app">
+        <div className="flex items-center gap-2 rounded-lg border border-app px-3 py-2">
+          <Search size={15} className="shrink-0 text-tertiary"/>
+          <input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search topics and subtopics..." className="w-full min-w-0 bg-transparent text-sm text-primary outline-none placeholder:text-tertiary"/>
+          {query&&<button type="button" onClick={()=>setQuery('')} className="text-tertiary hover:text-primary" aria-label="Clear search"><X size={14}/></button>}
+        </div>
+      </div>
+      <div className="max-h-[340px] overflow-y-auto p-2">
+        <button type="button" onClick={()=>choose('')} className={'w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm text-left '+(!topicId?'bg-brand-500/10 text-brand-600 dark:text-brand-300':'text-secondary hover:surface-tertiary')}>
+          <span>No topic</span>{!topicId&&<Check size={15}/>}
+        </button>
+        {!query.trim()&&recentTopics.length>0&&<div className="mt-2 mb-2">
+          <div className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-tertiary"><Clock size={12}/> Recently selected</div>
+          {recentTopics.slice(0,5).map(topic=><button key={topic.id} type="button" onClick={()=>choose(topic.id)} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm text-left text-secondary hover:surface-tertiary">
+            <span className="truncate">{topic.name}</span>{topicId===topic.id&&<Check size={14}/>}
+          </button>)}
+        </div>}
+        {filteredTree.length>0&&<div className="mt-2">
+          <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-tertiary">{query.trim()?'Search results':'Topics and subtopics'}</div>
+          {renderTree(filteredTree)}
+        </div>}
+        {query.trim()&&filteredTree.length===0&&<div className="px-3 py-8 text-center text-sm text-tertiary">No matching topics found.</div>}
+        {!query.trim()&&subjectTopics.length===0&&<div className="px-3 py-8 text-center text-sm text-tertiary">No topics have been added to this subject yet.</div>}
+      </div>
+      <div className="border-t border-app px-3 py-2 text-xs text-tertiary bg-app-subtle">{subjectTopics.length} topics and subtopics · Search by name</div>
+    </div>}
   </div>;
 }
