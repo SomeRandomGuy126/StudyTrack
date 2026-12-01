@@ -498,3 +498,33 @@ aside.surface { border-width: 0 1px 0 0; }
   .notes-document-status span+span { padding-left:.45rem; }
   .notes-content-editable.notes-page-view { min-height:500px; padding:1.25rem; }
 }
+
+
+/* The topic picker must be fully opaque so editor highlights cannot show through it. */
+.notes-topic-picker-popover {
+  position: absolute;
+  isolation: isolate;
+  opacity: 1 !important;
+  background-color: var(--bg-elevated) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 14px 38px rgb(15 23 42 / .22);
+}
+.notes-topic-picker-search {
+  background-color: var(--bg-elevated) !important;
+  opacity: 1 !important;
+}
+.notes-topic-picker-popover > .max-h-\\[340px\\] {
+  background-color: var(--bg-elevated) !important;
+}
+.notes-topic-picker-footer {
+  background-color: var(--bg-tertiary) !important;
+  opacity: 1 !important;
+}
+.notes-topic-picker-popover input {
+  background-color: transparent;
+}
+.dark .notes-topic-picker-popover {
+  box-shadow: 0 14px 38px rgb(0 0 0 / .55);
+}
