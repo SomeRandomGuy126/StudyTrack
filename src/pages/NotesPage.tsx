@@ -183,7 +183,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const [savedNoteId,setSavedNoteId]=useState<string|null>(note?.id??null);
   const [draftHtml,setDraftHtml]=useState(note?.content??'');
   const draftHtmlRef=useRef(note?.content??'');
-  const lastAutoSavedRef=useRef('');
+  const lastAutoSavedRef=useRef(note?JSON.stringify({title:note.title.trim()||'Untitled note',content:safeNoteHtml(note.content),subject_id:note.subject_id??null,topic_id:note.topic_id??null}):'');
   const [autoSaveStatus,setAutoSaveStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle');
   const editorRef=useRef<HTMLDivElement>(null);
   const imageInputRef=useRef<HTMLInputElement>(null);
