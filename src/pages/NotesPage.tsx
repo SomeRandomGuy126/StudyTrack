@@ -335,7 +335,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,draftNonce,preview
     const editor=editorRef.current;
     if(!editor)return;
     document.execCommand('fontSize',false,value);
-    const sizes:Record<string,string>={'1':'0.75rem','2':'0.875rem','3':'1rem','4':'1.125rem','5':'1.375rem','6':'1.75rem','7':'2rem'};
+    const sizes:Record<string,string>={'1':'8pt','2':'10pt','3':'12pt','4':'14pt','5':'18pt','6':'24pt','7':'36pt'};
     editor.querySelectorAll<HTMLElement>(`font[size="${value}"]`).forEach(font=>{
       const span=document.createElement('span');
       span.style.fontSize=sizes[value]??'1rem';
