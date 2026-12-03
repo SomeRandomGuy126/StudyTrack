@@ -75,6 +75,38 @@ export function NotesPage() {
   const [initialTitle, setInitialTitle] = useState('');
   const [preview, setPreview] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [draftNonce, setDraftNonce] = useState(0);
+  const folderStorageKey = `studytrack:notes-folders:${user?.id ?? 'guest'}`;
+  const [openFolders, setOpenFolders] = useState<Set<string>>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(folderStorageKey) ?? '[]');
+      return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(folderStorageKey, JSON.stringify(Array.from(openFolders)));
+    } catch {
+      // Folder state is a convenience; notes remain stored in Supabase.
+    }
+  }, [folderStorageKey, openFolders]);
+
+  const toggleFolder = (folderId: string) => {
+    setOpenFolders(previous => {
+      const next = new Set(previous);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      try {
+        localStorage.setItem(folderStorageKey, JSON.stringify(Array.from(next)));
+      } catch {
+        // The folder still toggles for this visit if storage is unavailable.
+      }
+      return next;
+    });
+  };
 
   const filtered = useMemo(() => [...data.notes]
     .sort((a,b) => Number(b.pinned)-Number(a.pinned) || new Date(b.updated_at).getTime()-new Date(a.updated_at).getTime())
@@ -96,8 +128,8 @@ export function NotesPage() {
     return groups;
   }, [filtered, data.subjects, data.topics]);
 
-  const newNote = () => { setSelected(null); setInitialTitle(''); setCreating(true); setPreview(false); };
-  const quickNote = () => { const stamp=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); setSelected(null); setInitialTitle('Quick note · '+stamp); setCreating(true); setPreview(false); };
+  const newNote = () => { setDraftNonce(value => value + 1); setSelected(null); setInitialTitle(''); setCreating(true); setPreview(false); };
+  const quickNote = () => { const stamp=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); setDraftNonce(value => value + 1); setSelected(null); setInitialTitle('Quick note · '+stamp); setCreating(true); setPreview(false); };
   const saveNote = async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
     if (!user) throw new Error('You need to be signed in to save notes.');
     const result = id
@@ -144,11 +176,11 @@ export function NotesPage() {
         <div className="notes-list">
           {filtered.length===0 ?
             <EmptyState icon={<StickyNote size={32}/>} title="No notes found" description={search||filterSubject!=='all'?'Try changing your search or filter.':'Create your first note to get started.'} action={<button className="btn btn-primary" onClick={newNote}><Plus size={15}/> New note</button>}/> :
-            noteGroups.map(group=><details key={group.id} className="notes-folder" open>
-              <summary><Folder size={14}/><strong>{group.name}</strong><span>{group.topicGroups.reduce((total,topic)=>total+topic.notes.length,0)+group.unassigned.length}</span></summary>
+            noteGroups.map(group=><details key={group.id} className="notes-folder" open={openFolders.has('subject:'+group.id)}>
+              <summary onClick={event=>{event.preventDefault();toggleFolder('subject:'+group.id);}}><Folder size={14}/><strong>{group.name}</strong><span>{group.topicGroups.reduce((total,topic)=>total+topic.notes.length,0)+group.unassigned.length}</span></summary>
               <div className="notes-folder-content">
-                {group.topicGroups.map(topic=><details key={topic.id} className="notes-topic-folder" open>
-                  <summary><Folder size={13}/><span>{topic.name}</span><span>{topic.notes.length}</span></summary>
+                {group.topicGroups.map(topic=><details key={topic.id} className="notes-topic-folder" open={openFolders.has('topic:'+topic.id)}>
+                  <summary onClick={event=>{event.preventDefault();toggleFolder('topic:'+topic.id);}}><Folder size={13}/><span>{topic.name}</span><span>{topic.notes.length}</span></summary>
                   {topic.notes.map(note=><div key={note.id} className={'notes-list-item '+(selected?.id===note.id?'selected':'')} onClick={()=>{setSelected(note);setCreating(false);setPreview(false);}}>
                     <div className="notes-list-item-top"><strong>{note.title||'Untitled note'}</strong><div className="notes-list-actions">
                       <button title={note.pinned?'Unpin note':'Pin note'} onClick={e=>{e.stopPropagation();void togglePin(note);}}><Pin size={13} className={note.pinned?'text-brand-500':''}/></button>
@@ -172,7 +204,7 @@ export function NotesPage() {
         </div>
       </aside>
       <main className="notes-editor-panel">
-        {selected || creating ? <NoteEditor key={selected?.id??(initialTitle||'new')} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onAutoSave={autoSaveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
+        {selected || creating ? <NoteEditor key={selected?.id??('new-'+draftNonce)} draftNonce={draftNonce} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onAutoSave={autoSaveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
           <div className="notes-editor-empty"><StickyNote size={34}/><h2>Select a note</h2><p>Choose a note from the left, or create a new one.</p><button className="btn btn-primary" onClick={newNote}><Plus size={16}/> New note</button></div>}
       </main>
     </div>
@@ -181,8 +213,8 @@ export function NotesPage() {
 }
 
 const highlightColors = ['#fff2a8','#ffd6a5','#ffcad4','#e4c1f9','#cddafd','#bde0fe','#caffbf','#d8f3dc'];
-function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,onSave,onAutoSave,onCancel,onDelete}:{
-  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onAutoSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
+function NoteEditor({note,initialTitle,subjects,topics,userId,draftNonce,preview,onPreview,onSave,onAutoSave,onCancel,onDelete}:{
+  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;draftNonce:number;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onAutoSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
 }) {
   const [title,setTitle]=useState(note?.title??initialTitle);
   const [subjectId,setSubjectId]=useState(note?.subject_id??'');
@@ -205,11 +237,16 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const [replaceText,setReplaceText]=useState('');
   const [showFind,setShowFind]=useState(false);
   const [findMessage,setFindMessage]=useState('');
+  const [tableRows,setTableRows]=useState(3);
+  const [tableColumns,setTableColumns]=useState(3);
+  const [activeFormats,setActiveFormats]=useState<Record<string,boolean>>({});
+  const [activeHighlight,setActiveHighlight]=useState('');
+  const savedSelectionRef=useRef<Range|null>(null);
   const savedNoteIdRef=useRef<string|null>(note?.id??null);
   const latestPayloadRef=useRef({title:title.trim()||'Untitled note',content:safeNoteHtml(draftHtml),subject_id:subjectId||null,topic_id:topicId||null});
   const saveQueueRef=useRef<Promise<void>>(Promise.resolve());
   const signatureRef=useRef('');
-  const draftKey='studytrack-note-draft:'+userId+':'+(note?.id??('new-'+initialTitle));
+  const draftKey='studytrack-note-draft:'+userId+':'+(note?.id??('new-'+draftNonce));
   const queueSave=useCallback((payload:{title:string;content:string;subject_id:string|null;topic_id:string|null})=>{
     const signature=JSON.stringify(payload);
     signatureRef.current=signature;
@@ -235,7 +272,80 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
     const timer=window.setTimeout(()=>{setAutoSaveStatus('saving');void queueSave(payload);},450);
     return()=>window.clearTimeout(timer);
   },[title,subjectId,topicId,draftHtml,onAutoSave,queueSave]);
-  const format=(cmd:string,val?:string)=>{editorRef.current?.focus();document.execCommand(cmd,false,val);};
+  const rememberEditorSelection = () => {
+    const selection = window.getSelection();
+    if (selection?.rangeCount && editorRef.current?.contains(selection.anchorNode)) {
+      savedSelectionRef.current = selection.getRangeAt(0).cloneRange();
+    }
+  };
+  const restoreEditorSelection = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    const range = savedSelectionRef.current;
+    if (range && editor.contains(range.commonAncestorContainer)) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  };
+  const updateDraftFromEditor = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    draftHtmlRef.current = editor.innerHTML;
+    setDraftHtml(editor.innerHTML);
+    latestPayloadRef.current = { ...latestPayloadRef.current, content: safeNoteHtml(editor.innerHTML) };
+  };
+  const syncToolbarState = useCallback(() => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection?.anchorNode || !editor.contains(selection.anchorNode)) return;
+    if (selection.rangeCount) savedSelectionRef.current = selection.getRangeAt(0).cloneRange();
+    const commands = ['bold','italic','underline','strikeThrough','justifyLeft','justifyCenter','justifyRight','justifyFull','insertUnorderedList','insertOrderedList'];
+    const next: Record<string,boolean> = {};
+    commands.forEach(command => {
+      try { next[command] = document.queryCommandState(command); }
+      catch { next[command] = false; }
+    });
+    setActiveFormats(next);
+    try {
+      const current = document.queryCommandValue('hiliteColor').toLowerCase().replace(/\s/g,'');
+      const selectedColor = highlightColors.find(color => {
+        const hex = color.slice(1);
+        const rgb = `rgb(${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)})`;
+        return current === rgb || current === color;
+      });
+      setActiveHighlight(selectedColor ?? '');
+    } catch {
+      setActiveHighlight('');
+    }
+  }, []);
+  useEffect(() => {
+    document.addEventListener('selectionchange', syncToolbarState);
+    return () => document.removeEventListener('selectionchange', syncToolbarState);
+  }, [syncToolbarState]);
+  const format=(cmd:string,val?:string)=>{
+    restoreEditorSelection();
+    document.execCommand(cmd,false,val);
+    updateDraftFromEditor();
+    syncToolbarState();
+  };
+  const applyTextSize=(value:string)=>{
+    restoreEditorSelection();
+    const editor=editorRef.current;
+    if(!editor)return;
+    document.execCommand('fontSize',false,value);
+    const sizes:Record<string,string>={'1':'8pt','2':'10pt','3':'12pt','4':'14pt','5':'18pt','6':'24pt','7':'36pt'};
+    editor.querySelectorAll<HTMLElement>(`font[size="${value}"]`).forEach(font=>{
+      const span=document.createElement('span');
+      span.style.fontSize=sizes[value]??'1rem';
+      while(font.firstChild)span.appendChild(font.firstChild);
+      font.replaceWith(span);
+    });
+    updateDraftFromEditor();
+    rememberEditorSelection();
+    syncToolbarState();
+  };
   const editorStats=useMemo(()=>{
     const source=(draftHtml||'').replace('</p>',' ').split('</p>').join(' ').split('</div>').join(' ').split('</li>').join(' ').split('</h1>').join(' ').split('</h2>').join(' ').split('</h3>').join(' ').split('<br>').join(' ');
     const doc=new DOMParser().parseFromString(source,'text/html');
@@ -248,10 +358,10 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const characterCountNoSpaces=editorText.split(' ').join('').length;
   const paragraphCount=editorStats.paragraphs;
   const pageCount=Math.max(1,Math.ceil(wordCount/500));
-  const insertHtml=(html:string)=>{editorRef.current?.focus();document.execCommand('insertHTML',false,html);if(editorRef.current){draftHtmlRef.current=editorRef.current.innerHTML;setDraftHtml(draftHtmlRef.current);}};
+  const insertHtml=(html:string)=>{restoreEditorSelection();document.execCommand('insertHTML',false,html);updateDraftFromEditor();rememberEditorSelection();};
   const insertLink=()=>{const url=window.prompt('Enter a web address (https://...) or email link:');if(!url)return;const value=url.trim();const safe=value.startsWith('https://')||value.startsWith('http://')||value.startsWith('mailto:')?value:'https://'+value;format('createLink',safe);if(editorRef.current){draftHtmlRef.current=editorRef.current.innerHTML;setDraftHtml(draftHtmlRef.current);}};
-  const insertTable=()=>insertHtml('<table><tbody>'+Array.from({length:3},()=>'<tr>'+Array.from({length:3},()=>'<td><br></td>').join('')+'</tr>').join('')+'</tbody></table><p><br></p>');
-  const applyLineSpacing=(value:string)=>{setLineSpacing(value);editorRef.current?.focus();const selection=window.getSelection();let node=selection?.anchorNode?.nodeType===Node.TEXT_NODE?selection.anchorNode.parentElement:selection?.anchorNode as HTMLElement|null;const block=node?.closest('p,div,li,h1,h2,h3,blockquote') as HTMLElement|null;if(block&&editorRef.current?.contains(block))block.style.lineHeight=value;else if(editorRef.current)editorRef.current.style.lineHeight=value;draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);};
+  const insertTable=()=>insertHtml('<table><tbody>'+Array.from({length:tableRows},()=>'<tr>'+Array.from({length:tableColumns},()=>'<td><br></td>').join('')+'</tr>').join('')+'</tbody></table><p><br></p>');
+  const applyLineSpacing=(value:string)=>{setLineSpacing(value);restoreEditorSelection();const selection=window.getSelection();let node=selection?.anchorNode?.nodeType===Node.TEXT_NODE?selection.anchorNode.parentElement:selection?.anchorNode as HTMLElement|null;const block=node?.closest('p,div,li,h1,h2,h3,blockquote') as HTMLElement|null;if(block&&editorRef.current?.contains(block))block.style.lineHeight=value;else if(editorRef.current)editorRef.current.style.lineHeight=value;draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);};
   const findNext=()=>{const editor=editorRef.current;const term=findText.trim();if(!editor||!term){setFindMessage('Enter text to find.');return;}const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);const nodes:Text[]=[];while(walker.nextNode())nodes.push(walker.currentNode as Text);const selection=window.getSelection();let started=!(selection?.anchorNode&&editor.contains(selection.anchorNode));let found=false;for(const node of nodes){const value=node.textContent??'';let from=0;if(!started&&selection?.anchorNode===node){from=selection.anchorOffset;started=true;}else if(!started)continue;const index=value.toLocaleLowerCase().indexOf(term.toLocaleLowerCase(),from);if(index>=0){const range=document.createRange();range.setStart(node,index);range.setEnd(node,index+term.length);selection?.removeAllRanges();selection?.addRange(range);editor.focus();found=true;break;}}if(!found){for(const node of nodes){const index=(node.textContent??'').toLocaleLowerCase().indexOf(term.toLocaleLowerCase());if(index>=0){const range=document.createRange();range.setStart(node,index);range.setEnd(node,index+term.length);selection?.removeAllRanges();selection?.addRange(range);editor.focus();found=true;break;}}}setFindMessage(found?'Match selected.':'No more matches found.');};
   const replaceCurrent=()=>{const selection=window.getSelection();if(!selection?.rangeCount||!editorRef.current?.contains(selection.anchorNode)||selection.toString().toLocaleLowerCase()!==findText.toLocaleLowerCase()){findNext();return;}document.execCommand('insertText',false,replaceText);if(editorRef.current){draftHtmlRef.current=editorRef.current.innerHTML;setDraftHtml(draftHtmlRef.current);}setFindMessage('Current match replaced.');};
   const exportHtml=()=>{const content=safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current);const html='<!doctype html><html><head><meta charset="utf-8"><title>'+title.replace(/[&<>"]/g,'')+'</title><style>body{font:16px/1.7 Arial,sans-serif;max-width:850px;margin:50px auto;padding:0 28px;color:#172033}table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:8px}blockquote{border-left:4px solid #888;padding-left:16px;color:#555}img{max-width:100%;height:auto}</style></head><body><h1>'+title.replace(/[&<>"]/g,'')+'</h1>'+content+'</body></html>';const blob=new Blob([html],{type:'text/html;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=(title.trim()||'StudyTrack note').replace(/[^a-z0-9 _-]/gi,'').trim()+'.html';link.click();URL.revokeObjectURL(url);};
@@ -260,7 +370,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const addImage=async(file?:File)=>{if(!file)return;if(!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>5*1024*1024){setError('Choose a PNG, JPG, GIF or WebP image smaller than 5 MB.');return;}try{setError('');const id=await ensureSavedForImage();const ext=file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||'png';const path=userId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;const {error:uploadError}=await supabase.storage.from('note-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadError)throw uploadError;const {data:signed,error:signedError}=await supabase.storage.from('note-images').createSignedUrl(path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error('Could not create image preview URL.');const img=document.createElement('img');img.src=signed.signedUrl;img.alt=file.name;img.dataset.noteImage=path;img.style.maxWidth='100%';img.style.height='auto';editorRef.current?.focus();const sel=window.getSelection();if(sel?.rangeCount&&editorRef.current?.contains(sel.anchorNode)){const range=sel.getRangeAt(0);range.deleteContents();range.insertNode(img);range.setStartAfter(img);range.collapse(true);sel.removeAllRanges();sel.addRange(range);}else editorRef.current?.appendChild(img);draftHtmlRef.current=editorRef.current?.innerHTML??draftHtmlRef.current;setDraftHtml(draftHtmlRef.current);}catch(e){setError('Image upload failed: '+(e instanceof Error?e.message:'Please try again.'));}};
   const save=async()=>{if(!title.trim()){setError('Please add a title first.');return;}setSaving(true);setError('');try{const content=safeNoteHtml(editorRef.current?.innerHTML??draftHtmlRef.current);await onSave({title:title.trim(),content,subject_id:subjectId||null,topic_id:topicId||null},savedNoteId??note?.id??undefined);}catch(e){setError('Could not save note: '+(e instanceof Error?e.message:'Please try again.'));}finally{setSaving(false);}};
   return <div className={'notes-editor '+(expanded?'notes-editor-expanded':'')}>
-    <div className="notes-editor-top"><span className="notes-autosave-status" role="status">{autoSaveStatus==='saving'?'Saving…':autoSaveStatus==='saved'?'All changes saved':autoSaveStatus==='error'?'Autosave issue':'Autosave on'}</span><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>{setTitle(e.target.value);latestPayloadRef.current={...latestPayloadRef.current,title:e.target.value.trim()||'Untitled note'};}}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)} title={expanded?'Minimise editor':'Open full-screen editor'}>{expanded?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{expanded?'Minimise':'Expand'}</span></button><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
+    <div className="notes-editor-top"><input className="notes-title-input" placeholder="Note title" value={title} onChange={e=>{setTitle(e.target.value);latestPayloadRef.current={...latestPayloadRef.current,title:e.target.value.trim()||'Untitled note'};}}/><div className="notes-editor-top-actions"><button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)} title={expanded?'Minimise editor':'Open full-screen editor'}>{expanded?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{expanded?'Minimise':'Expand'}</span></button><button className="btn btn-secondary" onClick={onPreview}><Eye size={15}/>{preview?'Edit':'Preview'}</button><button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={15}/>{saving?'Saving...':'Save'}</button></div></div>
     <div className="notes-link-selects"><select className="input" value={subjectId} onChange={e=>{setSubjectId(e.target.value);setTopicId('');latestPayloadRef.current={...latestPayloadRef.current,subject_id:e.target.value||null,topic_id:null};}}><option value="">No subject</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><TopicPicker
       subjectId={subjectId}
       topics={topics}
@@ -277,30 +387,30 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
         {toolbarTab==='home'&&<div className="notes-format-toolbar notes-ribbon-content">
           <div className="notes-ribbon-group">
             <div className="notes-ribbon-row">
-              <select aria-label="Font family" title="Font family" defaultValue="Arial" onMouseDown={e=>e.preventDefault()} onChange={e=>format('fontName',e.target.value)}><option value="Arial">Arial</option><option value="Calibri">Calibri</option><option value="Aptos">Aptos</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option><option value="Courier New">Courier New</option></select>
-              <select aria-label="Text size" title="Text size" defaultValue="3" onMouseDown={e=>e.preventDefault()} onChange={e=>format('fontSize',e.target.value)}><option value="1">8 pt</option><option value="2">10 pt</option><option value="3">12 pt</option><option value="4">14 pt</option><option value="5">18 pt</option><option value="6">24 pt</option><option value="7">36 pt</option></select>
+              <select aria-label="Font family" title="Font family" defaultValue="Arial" onMouseDown={rememberEditorSelection} onChange={e=>format('fontName',e.target.value)}><option value="Arial">Arial</option><option value="Calibri">Calibri</option><option value="Aptos">Aptos</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option><option value="Courier New">Courier New</option></select>
+              <select aria-label="Text size" title="Text size" defaultValue="3" onMouseDown={rememberEditorSelection} onChange={e=>applyTextSize(e.target.value)}><option value="1">8 pt</option><option value="2">10 pt</option><option value="3">12 pt</option><option value="4">14 pt</option><option value="5">18 pt</option><option value="6">24 pt</option><option value="7">36 pt</option></select>
             </div>
             <div className="notes-ribbon-row">
-              <button title="Bold" onMouseDown={e=>e.preventDefault()} onClick={()=>format('bold')}><Bold size={15}/></button>
-              <button title="Italic" onMouseDown={e=>e.preventDefault()} onClick={()=>format('italic')}><Italic size={15}/></button>
-              <button title="Underline" onMouseDown={e=>e.preventDefault()} onClick={()=>format('underline')}><Underline size={15}/></button>
-              <button title="Strikethrough" onMouseDown={e=>e.preventDefault()} onClick={()=>format('strikeThrough')}><span style={{textDecoration:'line-through'}}>ab</span></button>
-              <button title="Text colour" className="notes-color-button">A<input aria-label="Text colour" type="color" onMouseDown={e=>e.preventDefault()} onChange={e=>format('foreColor',e.target.value)}/></button>
-              <div className="notes-highlight-colors" title="Text highlight">{highlightColors.map(c=><button key={c} style={{background:c}} aria-label={'Highlight '+c} onMouseDown={e=>e.preventDefault()} onClick={()=>format('hiliteColor',c)}/>)}</div>
+              <button type="button" title="Bold" className={activeFormats.bold?'active':''} aria-pressed={!!activeFormats.bold} onMouseDown={e=>e.preventDefault()} onClick={()=>format('bold')}><Bold size={15}/></button>
+              <button type="button" title="Italic" className={activeFormats.italic?'active':''} aria-pressed={!!activeFormats.italic} onMouseDown={e=>e.preventDefault()} onClick={()=>format('italic')}><Italic size={15}/></button>
+              <button type="button" title="Underline" className={activeFormats.underline?'active':''} aria-pressed={!!activeFormats.underline} onMouseDown={e=>e.preventDefault()} onClick={()=>format('underline')}><Underline size={15}/></button>
+              <button type="button" title="Strikethrough" className={activeFormats.strikeThrough?'active':''} aria-pressed={!!activeFormats.strikeThrough} onMouseDown={e=>e.preventDefault()} onClick={()=>format('strikeThrough')}><span style={{textDecoration:'line-through'}}>ab</span></button>
+              <button title="Text colour" className="notes-color-button">A<input aria-label="Text colour" type="color" onMouseDown={rememberEditorSelection} onChange={e=>format('foreColor',e.target.value)}/></button>
+              <div className="notes-highlight-colors" title="Text highlight">{highlightColors.map(c=><button key={c} type="button" className={activeHighlight===c?'active':''} style={{background:c}} aria-label={'Highlight '+c} aria-pressed={activeHighlight===c} onMouseDown={e=>e.preventDefault()} onClick={()=>format('hiliteColor',c)}/>)}</div>
             </div>
           </div>
           <span className="notes-ribbon-divider"/>
           <div className="notes-ribbon-group">
             <div className="notes-ribbon-row">
-              <select aria-label="Paragraph style" defaultValue="P" onMouseDown={e=>e.preventDefault()} onChange={e=>format('formatBlock',e.target.value)}><option value="P">Normal</option><option value="H1">Title</option><option value="H2">Heading 1</option><option value="H3">Heading 2</option><option value="BLOCKQUOTE">Quote</option></select>
+              <select aria-label="Paragraph style" defaultValue="P" onMouseDown={rememberEditorSelection} onChange={e=>format('formatBlock',e.target.value)}><option value="P">Normal</option><option value="H1">Title</option><option value="H2">Heading 1</option><option value="H3">Heading 2</option><option value="BLOCKQUOTE">Quote</option></select>
             </div>
             <div className="notes-ribbon-row">
-              <button title="Align left" onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyLeft')}><AlignLeft size={15}/></button>
-              <button title="Centre" onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyCenter')}><AlignCenter size={15}/></button>
-              <button title="Align right" onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyRight')}><AlignRight size={15}/></button>
-              <button title="Justify" onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyFull')}><AlignJustify size={15}/></button>
-              <button title="Bulleted list" onMouseDown={e=>e.preventDefault()} onClick={()=>format('insertUnorderedList')}><ListIcon size={15}/></button>
-              <button title="Numbered list" onMouseDown={e=>e.preventDefault()} onClick={()=>format('insertOrderedList')}><ListOrdered size={15}/></button>
+              <button title="Align left" className={activeFormats.justifyLeft?'active':''} aria-pressed={!!activeFormats.justifyLeft} onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyLeft')}><AlignLeft size={15}/></button>
+              <button title="Centre" className={activeFormats.justifyCenter?'active':''} aria-pressed={!!activeFormats.justifyCenter} onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyCenter')}><AlignCenter size={15}/></button>
+              <button title="Align right" className={activeFormats.justifyRight?'active':''} aria-pressed={!!activeFormats.justifyRight} onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyRight')}><AlignRight size={15}/></button>
+              <button title="Justify" className={activeFormats.justifyFull?'active':''} aria-pressed={!!activeFormats.justifyFull} onMouseDown={e=>e.preventDefault()} onClick={()=>format('justifyFull')}><AlignJustify size={15}/></button>
+              <button title="Bulleted list" className={activeFormats.insertUnorderedList?'active':''} aria-pressed={!!activeFormats.insertUnorderedList} onMouseDown={e=>e.preventDefault()} onClick={()=>format('insertUnorderedList')}><ListIcon size={15}/></button>
+              <button title="Numbered list" className={activeFormats.insertOrderedList?'active':''} aria-pressed={!!activeFormats.insertOrderedList} onMouseDown={e=>e.preventDefault()} onClick={()=>format('insertOrderedList')}><ListOrdered size={15}/></button>
             </div>
           </div>
           <span className="notes-ribbon-divider"/>
@@ -314,14 +424,19 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
         </div>}
         {toolbarTab==='insert'&&<div className="notes-format-toolbar notes-ribbon-content">
           <button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>imageInputRef.current?.click()}><ImageIcon size={16}/> Image</button>
-          <button type="button" onMouseDown={e=>e.preventDefault()} onClick={insertTable}><Table2 size={16}/> Table 3×3</button>
+          <div className="notes-ribbon-control notes-table-size">
+            <label>Rows <input type="number" min={1} max={50} value={tableRows} onMouseDown={rememberEditorSelection} onChange={e=>setTableRows(Math.max(1,Math.min(50,Number(e.target.value)||1)))}/></label>
+            <label>Columns <input type="number" min={1} max={50} value={tableColumns} onMouseDown={rememberEditorSelection} onChange={e=>setTableColumns(Math.max(1,Math.min(50,Number(e.target.value)||1)))}/></label>
+          </div>
+          <button type="button" onMouseDown={e=>e.preventDefault()} onClick={insertTable}><Table2 size={16}/> Insert {tableRows}×{tableColumns}</button>
+          <span className="notes-ribbon-hint">Maximum 50×50</span>
           <button type="button" onMouseDown={e=>e.preventDefault()} onClick={insertLink}><Link2 size={16}/> Link</button>
           <button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>insertHtml('<hr><p><br></p>')}><Minus size={16}/> Divider</button>
           <button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>format('formatBlock','BLOCKQUOTE')}><Quote size={16}/> Quote</button>
           <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="hidden" onChange={e=>{void addImage(e.target.files?.[0]);e.currentTarget.value='';}}/>
         </div>}
         {toolbarTab==='layout'&&<div className="notes-format-toolbar notes-ribbon-content">
-          <label className="notes-ribbon-control"><span>Line spacing</span><select value={lineSpacing} onChange={e=>applyLineSpacing(e.target.value)}><option value="1.2">1.0</option><option value="1.5">1.5</option><option value="1.65">1.65</option><option value="2">2.0</option></select></label>
+          <label className="notes-ribbon-control"><span>Line spacing</span><select value={lineSpacing} onMouseDown={rememberEditorSelection} onChange={e=>applyLineSpacing(e.target.value)}><option value="1.2">1.0</option><option value="1.5">1.5</option><option value="1.65">1.65</option><option value="2">2.0</option></select></label>
           <button type="button" className={pageView?'active':''} onClick={()=>setPageView(v=>!v)}><FileText size={16}/> {pageView?'Exit page view':'Page view'}</button>
           <span className="notes-ribbon-hint">Page view gives your notes a centred document-style writing area.</span>
         </div>}
@@ -343,10 +458,10 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
       </div>}
     </>}
     {preview?<div className="notes-preview-content" dangerouslySetInnerHTML={{__html:safeNoteHtml(draftHtmlRef.current)}}/>:
-      <div ref={editorRef} contentEditable suppressContentEditableWarning className={'notes-content-editable '+(pageView?'notes-page-view':'')} style={{whiteSpace:'normal',lineHeight:lineSpacing}} spellCheck={spellcheck} onInput={e=>{draftHtmlRef.current=e.currentTarget.innerHTML;setDraftHtml(e.currentTarget.innerHTML);latestPayloadRef.current={...latestPayloadRef.current,content:safeNoteHtml(e.currentTarget.innerHTML)};}} onPaste={e=>{const item=Array.from(e.clipboardData.items).find(i=>i.type.startsWith('image/'));const file=item?.getAsFile();if(file){e.preventDefault();void addImage(file);}}}/>}
+      <div ref={editorRef} contentEditable suppressContentEditableWarning className={'notes-content-editable '+(pageView?'notes-page-view':'')} style={{whiteSpace:'normal',lineHeight:lineSpacing}} spellCheck={spellcheck} onInput={e=>{draftHtmlRef.current=e.currentTarget.innerHTML;setDraftHtml(e.currentTarget.innerHTML);latestPayloadRef.current={...latestPayloadRef.current,content:safeNoteHtml(e.currentTarget.innerHTML)};}} onKeyUp={syncToolbarState} onMouseUp={syncToolbarState} onPaste={e=>{const item=Array.from(e.clipboardData.items).find(i=>i.type.startsWith('image/'));const file=item?.getAsFile();if(file){e.preventDefault();void addImage(file);}}}/>}
     {error&&<p role="alert" className="notes-editor-error">{error}</p>}
     <div className="notes-document-status"><span>{wordCount.toLocaleString()} words</span><span>{characterCount.toLocaleString()} characters</span><span>{characterCountNoSpaces.toLocaleString()} characters (no spaces)</span><span>{pageCount} {pageCount===1?'page':'pages'} approx.</span><span>{paragraphCount} {paragraphCount===1?'paragraph':'paragraphs'}</span></div>
-    <div className="notes-editor-footer"><span>Autosave enabled · {autoSaveStatus==='saving'?'Saving changes…':autoSaveStatus==='error'?'Check save status':'Ready'} </span><div><button className="btn btn-secondary" onClick={printNote} title="Print document"><Printer size={14}/> Print</button><button className="btn btn-secondary" onClick={exportHtml} title="Export as HTML"><Download size={14}/> Export</button><button className="btn btn-secondary" onClick={onCancel}>Close</button>{note&&<button className="btn btn-secondary" onClick={onDelete}><Trash2 size={14}/> Delete</button>}<button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={14}/>{saving?'Saving...':'Save note'}</button></div></div>
+    <div className="notes-editor-footer"><span className="notes-autosave-status" role="status">{autoSaveStatus==='saving'?'Saving…':autoSaveStatus==='saved'?'All changes saved':autoSaveStatus==='error'?'Autosave issue':'Autosave on'}</span><div><button className="btn btn-secondary" onClick={printNote} title="Print document"><Printer size={14}/> Print</button><button className="btn btn-secondary" onClick={exportHtml} title="Export as HTML"><Download size={14}/> Export</button><button className="btn btn-secondary" onClick={onCancel}>Close</button>{note&&<button className="btn btn-secondary" onClick={onDelete}><Trash2 size={14}/> Delete</button>}<button className="btn btn-primary" onClick={()=>void save()} disabled={saving||!title.trim()}><Save size={14}/>{saving?'Saving...':'Save note'}</button></div></div>
   </div>;
 }
 
