@@ -302,7 +302,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main className={page === 'notes' ? 'flex-1 overflow-visible' : 'flex-1 overflow-y-auto'}>
           <div className="min-w-0">
             <div className={page === 'notes' ? '' : 'hidden'}><NotesPage /></div>
             {page !== 'notes' && renderPage()}

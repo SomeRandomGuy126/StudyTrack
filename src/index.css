@@ -310,7 +310,7 @@ aside.surface { border-width: 0 1px 0 0; }
 .notes-list-item:hover .notes-list-actions,.notes-list-item.selected .notes-list-actions { opacity:1; }
 .notes-list-actions button { padding:.2rem; color:var(--text-tertiary); }
 .notes-editor-panel { min-height:520px; }
-.notes-editor { height:100%; min-height:520px; display:flex; flex-direction:column; padding:1.25rem; }
+.notes-editor { height:auto; min-height:520px; display:flex; flex-direction:column; padding:1.25rem; overflow:visible; }
 .notes-editor-top { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem; }
 .notes-title-input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--text-primary); font-size:1.15rem; font-weight:600; }
 .notes-title-input::placeholder { color:var(--text-tertiary); }
@@ -615,4 +615,18 @@ header.surface {
 .notes-editor .notes-preview-content {
   flex: 0 0 auto;
   overflow: visible;
+}
+
+
+/* Notes uses the document's natural page scroll rather than a nested app scroller. */
+.notes-editor:not(.notes-editor-expanded) .notes-content-editable,
+.notes-editor:not(.notes-editor-expanded) .notes-preview-content {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  flex: 0 0 auto !important;
+}
+.notes-editor:not(.notes-editor-expanded) .notes-word-ribbon {
+  position: static !important;
+  top: auto !important;
 }
