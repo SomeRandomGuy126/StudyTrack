@@ -218,8 +218,8 @@ function RevisionCard({ revision, onComplete, onReschedule }: {
               <button onClick={onComplete} className="btn btn-primary text-sm !py-1.5">
                 <Check size={14} /> Complete
               </button>
-              <button onClick={onReschedule} className="btn-ghost btn !p-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                <Edit2 size={14} />
+              <button onClick={onReschedule} className="btn btn-secondary text-xs !py-1.5 !px-2" aria-label={`Change due date for ${revision.topic?.name ?? 'revision'}`}>
+                <Edit2 size={14} /> Change date
               </button>
             </>
           )}
