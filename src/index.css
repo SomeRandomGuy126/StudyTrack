@@ -589,3 +589,30 @@ header.surface {
   border: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* Keep the Notes ribbon in the document flow. The page scrolls the whole editor,
+   rather than leaving the toolbar above a constrained writing viewport. */
+.notes-editor-panel {
+  overflow: visible;
+}
+
+.notes-editor:not(.notes-editor-expanded) {
+  height: auto;
+  overflow: visible;
+}
+
+.notes-editor .notes-word-ribbon,
+.notes-editor .notes-ribbon-tabs,
+.notes-editor .notes-ribbon-content,
+.notes-editor .notes-format-toolbar {
+  position: static !important;
+  inset: auto !important;
+  z-index: auto !important;
+}
+
+.notes-editor .notes-content-editable,
+.notes-editor .notes-preview-content {
+  flex: 0 0 auto;
+  overflow: visible;
+}
