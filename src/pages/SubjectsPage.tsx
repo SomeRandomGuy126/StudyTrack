@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { useUserData } from '@/hooks/useUserData';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -20,18 +20,6 @@ export function SubjectsPage() {
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
   const [showTopicModal, setShowTopicModal] = useState<{ parentId: string | null; editing?: Topic } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'subject' | 'topic'; id: string; name: string } | null>(null);
-
-  // Expand existing parents once after the initial load. Do not re-expand
-  // everything after each save/delete, because that overrides the user's choices.
-  const initialExpansionDone = useRef(false);
-  useEffect(() => {
-    if (data.loading || initialExpansionDone.current) return;
-    initialExpansionDone.current = true;
-    const parentsWithChildren = data.topics
-      .filter((topic) => topic.parent_id)
-      .map((topic) => topic.parent_id as string);
-    if (parentsWithChildren.length) setExpandedTopics(new Set(parentsWithChildren));
-  }, [data.loading, data.topics]);
 
   if (data.loading) {
     return <div className="flex items-center justify-center py-20"><Spinner size={32} className="text-brand-500" /></div>;
@@ -146,12 +134,14 @@ export function SubjectsPage() {
           <h1 className="text-2xl font-bold text-primary">Subjects</h1>
           <p className="text-secondary text-sm mt-1">Organise your subjects, topics and subtopics</p>
         </div>
-        <button
-          onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
-          className="btn btn-primary"
-        >
-          <Plus size={16} /> New subject
-        </button>
+        {!selectedSubject && (
+          <button
+            onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
+            className="btn btn-primary"
+          >
+            <Plus size={16} /> New subject
+          </button>
+        )}
       </div>
 
       {data.subjects.length === 0 ? (
