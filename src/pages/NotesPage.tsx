@@ -75,6 +75,38 @@ export function NotesPage() {
   const [initialTitle, setInitialTitle] = useState('');
   const [preview, setPreview] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [draftNonce, setDraftNonce] = useState(0);
+  const folderStorageKey = `studytrack:notes-folders:${user?.id ?? 'guest'}`;
+  const [openFolders, setOpenFolders] = useState<Set<string>>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(folderStorageKey) ?? '[]');
+      return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(folderStorageKey, JSON.stringify(Array.from(openFolders)));
+    } catch {
+      // Folder state is a convenience; notes remain stored in Supabase.
+    }
+  }, [folderStorageKey, openFolders]);
+
+  const toggleFolder = (folderId: string) => {
+    setOpenFolders(previous => {
+      const next = new Set(previous);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      try {
+        localStorage.setItem(folderStorageKey, JSON.stringify(Array.from(next)));
+      } catch {
+        // The folder still toggles for this visit if storage is unavailable.
+      }
+      return next;
+    });
+  };
 
   const filtered = useMemo(() => [...data.notes]
     .sort((a,b) => Number(b.pinned)-Number(a.pinned) || new Date(b.updated_at).getTime()-new Date(a.updated_at).getTime())
@@ -96,8 +128,8 @@ export function NotesPage() {
     return groups;
   }, [filtered, data.subjects, data.topics]);
 
-  const newNote = () => { setSelected(null); setInitialTitle(''); setCreating(true); setPreview(false); };
-  const quickNote = () => { const stamp=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); setSelected(null); setInitialTitle('Quick note · '+stamp); setCreating(true); setPreview(false); };
+  const newNote = () => { setDraftNonce(value => value + 1); setSelected(null); setInitialTitle(''); setCreating(true); setPreview(false); };
+  const quickNote = () => { const stamp=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); setDraftNonce(value => value + 1); setSelected(null); setInitialTitle('Quick note · '+stamp); setCreating(true); setPreview(false); };
   const saveNote = async (payload: {title:string;content:string;subject_id:string|null;topic_id:string|null}, id?:string) => {
     if (!user) throw new Error('You need to be signed in to save notes.');
     const result = id
@@ -144,11 +176,11 @@ export function NotesPage() {
         <div className="notes-list">
           {filtered.length===0 ?
             <EmptyState icon={<StickyNote size={32}/>} title="No notes found" description={search||filterSubject!=='all'?'Try changing your search or filter.':'Create your first note to get started.'} action={<button className="btn btn-primary" onClick={newNote}><Plus size={15}/> New note</button>}/> :
-            noteGroups.map(group=><details key={group.id} className="notes-folder" open>
-              <summary><Folder size={14}/><strong>{group.name}</strong><span>{group.topicGroups.reduce((total,topic)=>total+topic.notes.length,0)+group.unassigned.length}</span></summary>
+            noteGroups.map(group=><details key={group.id} className="notes-folder" open={openFolders.has('subject:'+group.id)}>
+              <summary onClick={event=>{event.preventDefault();toggleFolder('subject:'+group.id);}}><Folder size={14}/><strong>{group.name}</strong><span>{group.topicGroups.reduce((total,topic)=>total+topic.notes.length,0)+group.unassigned.length}</span></summary>
               <div className="notes-folder-content">
-                {group.topicGroups.map(topic=><details key={topic.id} className="notes-topic-folder" open>
-                  <summary><Folder size={13}/><span>{topic.name}</span><span>{topic.notes.length}</span></summary>
+                {group.topicGroups.map(topic=><details key={topic.id} className="notes-topic-folder" open={openFolders.has('topic:'+topic.id)}>
+                  <summary onClick={event=>{event.preventDefault();toggleFolder('topic:'+topic.id);}}><Folder size={13}/><span>{topic.name}</span><span>{topic.notes.length}</span></summary>
                   {topic.notes.map(note=><div key={note.id} className={'notes-list-item '+(selected?.id===note.id?'selected':'')} onClick={()=>{setSelected(note);setCreating(false);setPreview(false);}}>
                     <div className="notes-list-item-top"><strong>{note.title||'Untitled note'}</strong><div className="notes-list-actions">
                       <button title={note.pinned?'Unpin note':'Pin note'} onClick={e=>{e.stopPropagation();void togglePin(note);}}><Pin size={13} className={note.pinned?'text-brand-500':''}/></button>
@@ -172,7 +204,7 @@ export function NotesPage() {
         </div>
       </aside>
       <main className="notes-editor-panel">
-        {selected || creating ? <NoteEditor key={selected?.id??(initialTitle||'new')} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onAutoSave={autoSaveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
+        {selected || creating ? <NoteEditor key={selected?.id??('new-'+draftNonce)} draftNonce={draftNonce} note={selected} initialTitle={initialTitle} subjects={data.subjects} topics={data.topics} userId={user?.id??''} preview={preview} onPreview={()=>setPreview(v=>!v)} onSave={saveNote} onAutoSave={autoSaveNote} onCancel={()=>{setSelected(null);setCreating(false);setPreview(false);}} onDelete={()=>selected&&setDeleteId(selected.id)}/> :
           <div className="notes-editor-empty"><StickyNote size={34}/><h2>Select a note</h2><p>Choose a note from the left, or create a new one.</p><button className="btn btn-primary" onClick={newNote}><Plus size={16}/> New note</button></div>}
       </main>
     </div>
@@ -181,8 +213,8 @@ export function NotesPage() {
 }
 
 const highlightColors = ['#fff2a8','#ffd6a5','#ffcad4','#e4c1f9','#cddafd','#bde0fe','#caffbf','#d8f3dc'];
-function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,onSave,onAutoSave,onCancel,onDelete}:{
-  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onAutoSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
+function NoteEditor({note,initialTitle,subjects,topics,userId,draftNonce,preview,onPreview,onSave,onAutoSave,onCancel,onDelete}:{
+  note:Note|null;initialTitle:string;subjects:any[];topics:any[];userId:string;draftNonce:number;preview:boolean;onPreview:()=>void;onSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onAutoSave:(p:{title:string;content:string;subject_id:string|null;topic_id:string|null},id?:string)=>Promise<Note>;onCancel:()=>void;onDelete:()=>void;
 }) {
   const [title,setTitle]=useState(note?.title??initialTitle);
   const [subjectId,setSubjectId]=useState(note?.subject_id??'');
@@ -209,7 +241,7 @@ function NoteEditor({note,initialTitle,subjects,topics,userId,preview,onPreview,
   const latestPayloadRef=useRef({title:title.trim()||'Untitled note',content:safeNoteHtml(draftHtml),subject_id:subjectId||null,topic_id:topicId||null});
   const saveQueueRef=useRef<Promise<void>>(Promise.resolve());
   const signatureRef=useRef('');
-  const draftKey='studytrack-note-draft:'+userId+':'+(note?.id??('new-'+initialTitle));
+  const draftKey='studytrack-note-draft:'+userId+':'+(note?.id??('new-'+draftNonce));
   const queueSave=useCallback((payload:{title:string;content:string;subject_id:string|null;topic_id:string|null})=>{
     const signature=JSON.stringify(payload);
     signatureRef.current=signature;
