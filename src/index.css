@@ -386,14 +386,18 @@ aside.surface { border-width: 0 1px 0 0; }
   -webkit-text-fill-color: #172033;
 }
 .notes-editor-expanded {
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 0;
-  overflow: auto;
+  /*
+   * Expand the editor visually without pinning it to the viewport.
+   * The document/page remains the scroll container so the ribbon moves
+   * away with the title, links and note content.
+   */
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: auto;
+  min-height: calc(100vh - 4rem);
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: var(--bg-secondary);
@@ -427,7 +431,7 @@ aside.surface { border-width: 0 1px 0 0; }
   margin-right: auto;
 }
 .notes-editor-expanded .notes-format-toolbar { position: static; z-index: auto; background: var(--bg-secondary); padding-top: .5rem; }
-.notes-editor-expanded .notes-editor-footer { position: sticky; bottom: 0; background: var(--bg-secondary); padding: .9rem 0; }
+.notes-editor-expanded .notes-editor-footer { position: static; background: var(--bg-secondary); padding: .9rem 0; }
 .notes-folder { border-bottom: 1px solid var(--border-color); }
 .notes-folder > summary,
 .notes-topic-folder > summary {
